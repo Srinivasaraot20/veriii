@@ -86,7 +86,7 @@ class StudentApplication(models.Model):
 
     # Educational
     education_level = models.CharField(max_length=50, blank=True, null=True)
-    education_branch = models.CharField(max_length=150, blank=True, null=True, verbose_name='Stream of Qualification')
+    education_branch = models.CharField(max_length=255, blank=True, null=True, verbose_name='Stream of Qualification')
     year_of_study = models.PositiveSmallIntegerField(blank=True, null=True)
     applying_qualification = models.CharField(max_length=100, choices=APPLYING_QUALIFICATION_CHOICES, default='12th or equivalent')
     qualification = models.ForeignKey(Qualification, on_delete=models.RESTRICT, null=True, blank=True)

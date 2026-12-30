@@ -101,7 +101,7 @@ class StudentApplicationForm(forms.ModelForm):
             'full_name', 'father_name', 'mother_name', 'dob', 'gender',
             'nationality', 'mobile_number', 'email', 'communication_address',
             'country', 'state', 'district', 'institution',
-            'hall_ticket_number', 'applying_qualification', 'qualification',
+            'hall_ticket_number', 'applying_qualification',
             'program_opting', 'mode_of_qualification', 'completion_status',
             'year_of_passing', 'aadhaar_number', 'distinguishing_mark'
         ]

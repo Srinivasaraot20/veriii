@@ -181,6 +181,7 @@ def build_preview_data(application, exclude_fields=None):
         'verification_status', 'is_archived', 'remarks', 'approved_by',
         'approval_date', 'created_at', 'updated_at', 'ip_address',
         'consent_given', 'batch_code', 'custom_stream', 'qualification',
+        'registration_number',
     }
     excluded = default_excluded | set(exclude_fields or ())
 
@@ -1534,7 +1535,7 @@ def submit_application(request):
                 fb_service = FormConfigurationService()
                 config_errors = {}
                 for f in fb_service.get_visible_fields():
-                    if f.field_type == 'file':
+                    if f.field_type == 'file' or f.field_name == 'qualification':
                         continue
                     errs = fb_service.validate_value(f, form_data.get(f.field_name, ''))
                     if errs:

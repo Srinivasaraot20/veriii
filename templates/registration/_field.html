@@ -124,7 +124,27 @@
     <div class="invalid-feedback">Pincode must be 6 digits.</div>
 </div>
 
-{% elif field.field_name == 'occupation' or field.field_name == 'marital_status' or field.field_name == 'ex_serviceman' or field.field_name == 'religion' or field.field_name == 'community' or field.field_name == 'training_partner' or field.field_name == 'program_opting' %}
+{% elif field.field_name == 'community' %}
+<div class="form-group">
+    <label for="community" class="fw-bold mb-2">{{ field.label }}{% if field.required %} *{% endif %}</label>
+    <select class="form-select" id="community" name="community" {% if field.required %}required{% endif %}>
+        <option value="" disabled {% if not form_data|get_item:'community' %}selected{% endif %}>--Select One--</option>
+        {% for opt in field.preview_options %}{% if opt.label == 'General' %}
+        <option value="{{ opt.value }}" {% if form_data|get_item:'community' == opt.value %}selected{% endif %}>General / सामान्य</option>
+        {% endif %}{% endfor %}
+        {% for opt in field.preview_options %}{% if opt.label == 'Scheduled Caste (SC)' %}
+        <option value="{{ opt.value }}" {% if form_data|get_item:'community' == opt.value %}selected{% endif %}>Scheduled Caste / अनुसूचित जाति</option>
+        {% endif %}{% endfor %}
+        {% for opt in field.preview_options %}{% if opt.label == 'Scheduled Tribe (ST)' %}
+        <option value="{{ opt.value }}" {% if form_data|get_item:'community' == opt.value %}selected{% endif %}>Scheduled Tribe / अनुसूचित जनजाति</option>
+        {% endif %}{% endfor %}
+        {% for opt in field.preview_options %}{% if opt.label == 'OBC' %}
+        <option value="{{ opt.value }}" {% if form_data|get_item:'community' == opt.value %}selected{% endif %}>Other Backward Class / अन्य पिछड़ा वर्ग</option>
+        {% endif %}{% endfor %}
+    </select>
+</div>
+
+{% elif field.field_name == 'occupation' or field.field_name == 'marital_status' or field.field_name == 'ex_serviceman' or field.field_name == 'religion' or field.field_name == 'training_partner' or field.field_name == 'program_opting' %}
 <div class="form-group">
     <label for="{{ field.field_name }}" class="fw-bold mb-2">{{ field.label }}{% if field.required %} *{% endif %}</label>
     <select class="form-select" id="{{ field.field_name }}" name="{{ field.field_name }}" {% if field.required %}required{% endif %}>

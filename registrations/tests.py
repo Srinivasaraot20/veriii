@@ -1184,27 +1184,27 @@ class ProgramYearOfPassingTests(TestCase):
         self.assertFalse(sec_resp.json()['success'])
         self.assertIn('year_of_passing', sec_resp.json()['errors'])
 
-        # 2. AI Development Associate (3rd yr UG, Ongoing): past 12th/Diploma passing year ACCEPTED; future year REJECTED
+        # 2. AI Development Associate (12th or equivalent, Completed): past 12th passing year ACCEPTED; future year REJECTED
         valid_ai_ug = self._base_payload(
             self.prog_ai,
-            'Pursing 3rd yr of UG in CS/IT /ECE/EE/allied branches',
+            '12th or equivalent',
             self.qual_btech,
-            'Ongoing',
+            'Completed',
             self.current_year - 2,
         )
         self.assertTrue(StudentApplicationForm(data=valid_ai_ug).is_valid(), msg=StudentApplicationForm(data=valid_ai_ug).errors)
 
         invalid_ai_ug = self._base_payload(
             self.prog_ai,
-            'Pursing 3rd yr of UG in CS/IT /ECE/EE/allied branches',
+            '12th or equivalent',
             self.qual_btech,
-            'Ongoing',
+            'Completed',
             self.current_year + 1,
         )
         f_inv_ai = StudentApplicationForm(data=invalid_ai_ug)
         self.assertFalse(f_inv_ai.is_valid())
         self.assertIn('year_of_passing', f_inv_ai.errors)
-        self.assertIn('AI Development Associate', f_inv_ai.errors['year_of_passing'][0])
+        self.assertIn('passing year cannot be greater than the current year', f_inv_ai.errors['year_of_passing'][0])
 
         # 3. Other program (Ongoing): past year still REJECTED (backward compatibility)
         invalid_other = self._base_payload(

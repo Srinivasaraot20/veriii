@@ -3029,6 +3029,15 @@
         const eduBranchSelect = document.getElementById('id_education_branch');
         const yearOfStudySelect = document.getElementById('id_year_of_study');
         const yearOrdinalLabels = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
+        let eduBranchTomSelect = null;
+        if (eduBranchSelect && typeof TomSelect !== 'undefined') {
+            eduBranchTomSelect = new TomSelect(eduBranchSelect, {
+                create: false,
+                maxOptions: null,
+                searchField: ['text'],
+                sortField: false
+            });
+        }
 
         function populateCascadingEducation(restoreSaved) {
             if (!eduLevelSelect || !eduBranchSelect || !yearOfStudySelect) return;
@@ -3038,15 +3047,26 @@
             const savedBranch = restoreSaved ? (eduBranchSelect.dataset.initialValue || '') : '';
             const savedYear = restoreSaved ? (yearOfStudySelect.dataset.initialValue || '') : '';
 
-            eduBranchSelect.innerHTML = '';
+            if (eduBranchTomSelect) {
+                eduBranchTomSelect.clear(true);
+                eduBranchTomSelect.clearOptions();
+            } else {
+                eduBranchSelect.innerHTML = '';
+            }
             yearOfStudySelect.innerHTML = '';
 
             if (!cfg) {
-                const branchPlaceholder = document.createElement('option');
-                branchPlaceholder.value = '';
-                branchPlaceholder.textContent = '-- Select Education Level First --';
-                eduBranchSelect.appendChild(branchPlaceholder);
-                eduBranchSelect.disabled = true;
+                if (eduBranchTomSelect) {
+                    eduBranchTomSelect.addOption({ value: '', text: '-- Select Education Level First --' });
+                    eduBranchTomSelect.refreshOptions(false);
+                    eduBranchTomSelect.disable();
+                } else {
+                    const branchPlaceholder = document.createElement('option');
+                    branchPlaceholder.value = '';
+                    branchPlaceholder.textContent = '-- Select Education Level First --';
+                    eduBranchSelect.appendChild(branchPlaceholder);
+                    eduBranchSelect.disabled = true;
+                }
 
                 const yearPlaceholder = document.createElement('option');
                 yearPlaceholder.value = '';
@@ -3056,20 +3076,35 @@
                 return;
             }
 
-            const branchDefault = document.createElement('option');
-            branchDefault.value = '';
-            branchDefault.textContent = '-- Select Stream of Qualification --';
-            eduBranchSelect.appendChild(branchDefault);
-            (cfg.branches || []).forEach(branch => {
-                const opt = document.createElement('option');
-                opt.value = branch;
-                opt.textContent = branch;
-                if (restoreSaved && savedBranch === branch) {
-                    opt.selected = true;
+            if (eduBranchTomSelect) {
+                eduBranchTomSelect.enable();
+                (cfg.branches || []).forEach((branch, idx) => {
+                    eduBranchTomSelect.addOption({
+                        value: branch,
+                        text: branch,
+                        $order: idx + 1
+                    });
+                });
+                eduBranchTomSelect.refreshOptions(false);
+                if (restoreSaved && savedBranch && (cfg.branches || []).includes(savedBranch)) {
+                    eduBranchTomSelect.setValue(savedBranch, true);
                 }
-                eduBranchSelect.appendChild(opt);
-            });
-            eduBranchSelect.disabled = false;
+            } else {
+                const branchDefault = document.createElement('option');
+                branchDefault.value = '';
+                branchDefault.textContent = '-- Select Stream of Qualification --';
+                eduBranchSelect.appendChild(branchDefault);
+                (cfg.branches || []).forEach(branch => {
+                    const opt = document.createElement('option');
+                    opt.value = branch;
+                    opt.textContent = branch;
+                    if (restoreSaved && savedBranch === branch) {
+                        opt.selected = true;
+                    }
+                    eduBranchSelect.appendChild(opt);
+                });
+                eduBranchSelect.disabled = false;
+            }
 
             const yearDefault = document.createElement('option');
             yearDefault.value = '';
