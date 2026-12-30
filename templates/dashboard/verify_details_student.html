@@ -1,0 +1,339 @@
+{% extends 'base.html' %}
+
+{% block title %}Verify Documents - {{ app.full_name|default:app.id }}{% endblock %}
+
+{% block content %}
+<style>
+    .summary-subcard {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        margin-bottom: 1.25rem;
+        overflow: hidden;
+    }
+    .summary-subcard:last-child {
+        margin-bottom: 0;
+    }
+    .summary-subcard-header {
+        background: #f1f5f9;
+        border-bottom: 1px solid #e2e8f0;
+        border-left: 4px solid #0d6efd;
+        padding: 0.65rem 1rem;
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+    .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.9rem 1.25rem;
+        padding: 1rem;
+    }
+    @media (max-width: 992px) {
+        .summary-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 576px) {
+        .summary-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    .summary-field {
+        padding-bottom: 0.5rem;
+        border-bottom: 1px dashed #e2e8f0;
+    }
+    .summary-field.span-full {
+        grid-column: 1 / -1;
+    }
+    .summary-label {
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: #64748b;
+        margin-bottom: 0.2rem;
+    }
+    .summary-value {
+        font-size: 14.5px;
+        font-weight: 500;
+        color: #0f172a;
+        line-height: 1.45;
+        word-break: break-word;
+    }
+    .summary-value.is-empty {
+        color: #94a3b8;
+        font-weight: 400;
+    }
+</style>
+<div class="container-fluid py-4 pb-5">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <a href="{% url 'verify_details_list' %}" class="btn btn-outline-secondary btn-sm mb-2">&larr; Back to Verifying Details</a>
+            <h3 class="fw-bold mb-0">Document Verification</h3>
+        </div>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- Student Summary Card -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-light fw-bold d-flex justify-content-between align-items-center">
+            <span>Student Summary</span>
+            <span class="badge bg-primary">{{ app.application_number|default:"Draft" }}</span>
+        </div>
+        <div class="card-body">
+            <!-- 1. Personal Details -->
+            <div class="summary-subcard">
+                <div class="summary-subcard-header">1. Personal Details</div>
+                <div class="summary-grid">
+                    <div class="summary-field"><div class="summary-label">Full Name (as per Aadhaar)</div><div class="summary-value {% if not app.full_name %}is-empty{% endif %}">{{ app.full_name|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Father's Name</div><div class="summary-value {% if not app.father_name %}is-empty{% endif %}">{{ app.father_name|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Mother's Name</div><div class="summary-value {% if not app.mother_name %}is-empty{% endif %}">{{ app.mother_name|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Gender</div><div class="summary-value {% if not app.gender %}is-empty{% endif %}">{{ app.get_gender_display|default:app.gender|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">DOB / Age</div><div class="summary-value {% if not app.dob %}is-empty{% endif %}">{{ app.dob|default:"—" }}{% if age_years is not None %} ({{ age_years }} yrs){% endif %}</div></div>
+                    <div class="summary-field"><div class="summary-label">Marital Status</div><div class="summary-value {% if not app.marital_status %}is-empty{% endif %}">{{ app.marital_status|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Category / Caste</div><div class="summary-value {% if not app.community %}is-empty{% endif %}">{{ app.community|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Religion</div><div class="summary-value {% if not app.religion %}is-empty{% endif %}">{{ app.religion|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Nationality</div><div class="summary-value {% if not app.nationality %}is-empty{% endif %}">{{ app.nationality|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Ex-Service Man</div><div class="summary-value {% if not app.ex_serviceman %}is-empty{% endif %}">{{ app.ex_serviceman|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Annual Income</div><div class="summary-value {% if not app.annual_income %}is-empty{% endif %}">{{ app.annual_income|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Occupation</div><div class="summary-value {% if not app.occupation %}is-empty{% endif %}">{{ app.occupation|default:"—" }}</div></div>
+                    {% if is_minor_student %}
+                    <div class="summary-field span-full">
+                        <div class="summary-label">Minor (&lt; 18) Parent / Guardian Consent</div>
+                        <div class="summary-value">
+                            <span class="badge bg-info text-dark me-2">Minor (&lt; 18)</span>
+                            <strong>Relation:</strong> {{ app.parent_consent_relation|default:"—" }} &nbsp;|&nbsp;
+                            <strong>Provider Name:</strong> {{ app.parent_consent_provider_name|default:"—" }} &nbsp;|&nbsp;
+                            <strong>Auth Mode:</strong> {{ app.parent_consent_auth_mode|default:"—" }} &nbsp;|&nbsp;
+                            <strong>Auth ID:</strong> {{ app.parent_consent_auth_id|default:"—" }}
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- 2. Contact Details -->
+            <div class="summary-subcard">
+                <div class="summary-subcard-header">2. Contact Details</div>
+                <div class="summary-grid">
+                    <div class="summary-field"><div class="summary-label">Mobile Number</div><div class="summary-value {% if not app.mobile_number %}is-empty{% endif %}">{{ app.mobile_number|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Alternate Mobile</div><div class="summary-value {% if not app.alternative_mobile %}is-empty{% endif %}">{{ app.alternative_mobile|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Email Address</div><div class="summary-value {% if not app.email %}is-empty{% endif %}">{{ app.email|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Aadhaar Number</div><div class="summary-value {% if not app.aadhaar_number %}is-empty{% endif %}">{{ app.aadhaar_number|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Area / Village</div><div class="summary-value {% if not app.area_village_name %}is-empty{% endif %}">{{ app.area_village_name|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">District / State</div><div class="summary-value">{{ app.district|default:"—" }}, {{ app.state|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Pincode / Country</div><div class="summary-value">{{ app.pincode|default:"—" }} ({{ app.country|default:"—" }})</div></div>
+                    <div class="summary-field span-full"><div class="summary-label">Complete Address</div><div class="summary-value {% if not app.communication_address %}is-empty{% endif %}">{{ app.communication_address|default:"—" }}</div></div>
+                </div>
+            </div>
+
+            <!-- 3. Educational Details -->
+            <div class="summary-subcard">
+                <div class="summary-subcard-header">3. Educational Details</div>
+                <div class="summary-grid">
+                    <div class="summary-field"><div class="summary-label">Education Level / Qualification</div><div class="summary-value">{{ education_level_label }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Stream / Branch</div><div class="summary-value {% if not app.education_branch %}is-empty{% endif %}">{{ app.education_branch|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Year of Study</div><div class="summary-value {% if not app.year_of_study %}is-empty{% endif %}">{{ app.year_of_study|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Name of the Program Opting</div><div class="summary-value {% if not app.program_opting %}is-empty{% endif %}">{{ app.program_opting|default:"—" }}</div></div>
+                    <div class="summary-field span-full"><div class="summary-label">Applying Qualification</div><div class="summary-value">{{ applying_qualification_label }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Mode of Qualification</div><div class="summary-value {% if not app.mode_of_qualification %}is-empty{% endif %}">{{ app.mode_of_qualification|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Completion Status</div><div class="summary-value {% if not app.completion_status %}is-empty{% endif %}">{{ app.completion_status|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Academic Year Passing Year</div><div class="summary-value {% if not app.year_of_passing %}is-empty{% endif %}">{{ app.year_of_passing|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Percentage (%)</div><div class="summary-value {% if not app.percentage %}is-empty{% endif %}">{{ app.percentage|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Training Partner / ATC</div><div class="summary-value {% if not app.training_partner %}is-empty{% endif %}">{{ app.training_partner|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Batch Code</div><div class="summary-value {% if not app.batch_code %}is-empty{% endif %}">{{ app.batch_code|default:"—" }}</div></div>
+                    <div class="summary-field span-full"><div class="summary-label">Name of Educational Institution</div><div class="summary-value {% if not app.institution %}is-empty{% endif %}">{{ app.institution|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Hall Ticket Number</div><div class="summary-value {% if not app.hall_ticket_number %}is-empty{% endif %}">{{ app.hall_ticket_number|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">ABC ID (APAAR ID)</div><div class="summary-value {% if not app.abc_id %}is-empty{% endif %}">{{ app.abc_id|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">NIELIT Registration Number</div><div class="summary-value {% if not app.nielit_registration_number %}is-empty{% endif %}">{{ app.nielit_registration_number|default:"—" }}</div></div>
+                </div>
+            </div>
+
+            <!-- 4. Application Metadata -->
+            <div class="summary-subcard">
+                <div class="summary-subcard-header">4. Application Metadata</div>
+                <div class="summary-grid">
+                    <div class="summary-field"><div class="summary-label">Application Number / ID</div><div class="summary-value">{{ app.application_number|default:"—" }} (ID: {{ app.id }})</div></div>
+                    <div class="summary-field">
+                        <div class="summary-label">Current Application Status</div>
+                        <div class="summary-value">
+                            {% if app.status %}
+                                <span class="badge rounded-pill {% if app.status.code == 'SUBMITTED' or app.status.code == 'APPROVED' %}bg-success{% elif app.status.code == 'REJECTED' %}bg-danger{% else %}bg-secondary{% endif %}">{{ app.status }}</span>
+                            {% else %}
+                                <span class="is-empty">—</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="summary-field"><div class="summary-label">Submission Date</div><div class="summary-value {% if not app.submission_date %}is-empty{% endif %}">{{ app.submission_date|default:"—" }}</div></div>
+                    <div class="summary-field"><div class="summary-label">Last Updated</div><div class="summary-value {% if not app.last_updated %}is-empty{% endif %}">{{ app.last_updated|default:"—" }}</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Save All Form -->
+    <form method="post" action="{% url 'save_all_documents' app.id %}" id="saveAllForm">
+        {% csrf_token %}
+
+        {% for doc in documents %}
+        <div class="card shadow-sm border-0 mb-4 doc-verify-card" data-doc-type="{{ doc.document_type }}">
+            <div class="card-body">
+                <div class="row g-4 align-items-start">
+                    <!-- Left: Controls -->
+                    <div class="col-lg-5">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h5 class="fw-bold mb-0">{{ doc.label }}</h5>
+                            <span class="badge status-badge {% if doc.verification.status == 'verified' %}bg-success{% elif doc.verification.status == 'not_verified' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                                {{ doc.verification.get_status_display }}
+                            </span>
+                        </div>
+                        <div class="small text-muted mb-3">{{ doc.filename }}</div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Verification Status</label>
+                            <select name="status_{{ doc.document_type }}" class="form-select doc-status-select">
+                                <option value="pending" {% if doc.verification.status == 'pending' %}selected{% endif %}>Pending</option>
+                                <option value="verified" {% if doc.verification.status == 'verified' %}selected{% endif %}>Verified</option>
+                                <option value="not_verified" {% if doc.verification.status == 'not_verified' %}selected{% endif %}>Not Verified</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3 remark-wrapper" {% if doc.verification.status != 'not_verified' and not doc.verification.remark %}style="display: none;"{% endif %}>
+                            <label class="form-label fw-semibold small text-danger">Remark (Required if Not Verified)</label>
+                            <textarea name="remark_{{ doc.document_type }}" class="form-control doc-remark-input" rows="3"
+                                      placeholder="Enter reason for Not Verified...">{{ doc.verification.remark }}</textarea>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm px-3 save-single-btn"
+                                    data-url="{% url 'save_single_document' app.id %}"
+                                    data-doc-type="{{ doc.document_type }}">
+                                Save
+                            </button>
+                            <span class="save-feedback small fw-semibold"></span>
+                        </div>
+                    </div>
+
+                    <!-- Right: Inline Preview -->
+                    <div class="col-lg-7">
+                        <div class="border rounded p-2 bg-light text-center">
+                            {% if doc.is_image %}
+                                <img src="{{ doc.url }}" alt="{{ doc.label }}" class="img-fluid rounded" style="max-height: 360px; object-fit: contain;">
+                            {% elif doc.is_pdf %}
+                                <iframe src="{{ doc.url }}" title="{{ doc.label }}" style="width: 100%; height: 360px; border: none;"></iframe>
+                            {% else %}
+                                <div class="py-5 text-muted">Preview not available for this file type.</div>
+                            {% endif %}
+                            <div class="mt-2">
+                                <a href="{{ doc.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-link">Open in New Tab</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="alert alert-info">No uploaded documents found for this application.</div>
+        {% endfor %}
+
+        {% if documents %}
+        <div class="position-sticky bottom-0 bg-white border-top py-3 px-4 shadow-sm d-flex justify-content-end" style="z-index: 10;">
+            <button type="submit" class="btn btn-success btn-lg px-5 fw-bold">Save All</button>
+        </div>
+        {% endif %}
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const csrfToken = document.querySelector('#saveAllForm input[name="csrfmiddlewaretoken"]')?.value || '';
+
+    function syncRemarkVisibility(card) {
+        const select = card.querySelector('.doc-status-select');
+        const wrapper = card.querySelector('.remark-wrapper');
+        const textarea = card.querySelector('.doc-remark-input');
+        if (!select || !wrapper || !textarea) return;
+        const isNotVerified = select.value === 'not_verified';
+        wrapper.style.display = isNotVerified ? 'block' : 'none';
+        textarea.required = isNotVerified;
+    }
+
+    document.querySelectorAll('.doc-verify-card').forEach(card => {
+        const select = card.querySelector('.doc-status-select');
+        if (select) {
+            select.addEventListener('change', () => syncRemarkVisibility(card));
+            syncRemarkVisibility(card);
+        }
+
+        const saveBtn = card.querySelector('.save-single-btn');
+        if (saveBtn) {
+            saveBtn.addEventListener('click', async () => {
+                const status = card.querySelector('.doc-status-select')?.value || 'pending';
+                const remark = (card.querySelector('.doc-remark-input')?.value || '').trim();
+                const feedback = card.querySelector('.save-feedback');
+                const badge = card.querySelector('.status-badge');
+
+                if (status === 'not_verified' && !remark) {
+                    if (feedback) {
+                        feedback.className = 'save-feedback small fw-semibold text-danger';
+                        feedback.textContent = 'Remark is required for Not Verified.';
+                    }
+                    return;
+                }
+
+                const body = new URLSearchParams({
+                    document_type: saveBtn.dataset.docType,
+                    status: status,
+                    remark: remark
+                });
+
+                try {
+                    const resp = await fetch(saveBtn.dataset.url, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRFToken': csrfToken,
+                            'Content-Type': 'application/x-www-form-urlencoded'
+                        },
+                        body: body.toString()
+                    });
+                    const data = await resp.json();
+                    if (resp.ok && data.ok) {
+                        if (badge) {
+                            badge.textContent = data.status_label;
+                            badge.className = 'badge status-badge ' + (
+                                data.status === 'verified' ? 'bg-success' :
+                                data.status === 'not_verified' ? 'bg-danger' : 'bg-warning text-dark'
+                            );
+                        }
+                        if (feedback) {
+                            feedback.className = 'save-feedback small fw-semibold text-success';
+                            feedback.textContent = 'Saved!';
+                            setTimeout(() => { feedback.textContent = ''; }, 2500);
+                        }
+                    } else if (feedback) {
+                        feedback.className = 'save-feedback small fw-semibold text-danger';
+                        feedback.textContent = data.error || 'Save failed.';
+                    }
+                } catch (err) {
+                    if (feedback) {
+                        feedback.className = 'save-feedback small fw-semibold text-danger';
+                        feedback.textContent = 'Network error.';
+                    }
+                }
+            });
+        }
+    });
+});
+</script>
+{% endblock %}

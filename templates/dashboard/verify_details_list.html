@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+
+{% block title %}Verifying Details | Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold mb-1">Verifying Details</h3>
+            <p class="text-muted mb-0">Filter student submissions and click an Aadhaar number to verify uploaded documents side-by-side.</p>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold small">Search</label>
+                    <input type="text" name="q" class="form-control" value="{{ filters.q }}"
+                           placeholder="Name, Aadhaar, Mobile, Email, App #">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold small">College Name</label>
+                    <select name="college" class="form-select">
+                        <option value="">All Colleges</option>
+                        {% for c in colleges %}
+                        <option value="{{ c }}" {% if filters.college == c %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Education Level</label>
+                    <select name="education_level" class="form-select">
+                        <option value="">All Levels</option>
+                        {% for key, cfg in education_config.items %}
+                        <option value="{{ key }}" {% if filters.education_level == key %}selected{% endif %}>{{ cfg.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Branch / Stream</label>
+                    <input type="text" name="education_branch" class="form-control" value="{{ filters.education_branch }}"
+                           placeholder="Branch keyword">
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label fw-semibold small">Year</label>
+                    <select name="year_of_study" class="form-select">
+                        <option value="">All</option>
+                        <option value="1" {% if filters.year_of_study == '1' %}selected{% endif %}>1</option>
+                        <option value="2" {% if filters.year_of_study == '2' %}selected{% endif %}>2</option>
+                        <option value="3" {% if filters.year_of_study == '3' %}selected{% endif %}>3</option>
+                        <option value="4" {% if filters.year_of_study == '4' %}selected{% endif %}>4</option>
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label fw-semibold small">Status</label>
+                    <select name="verification_status" class="form-select">
+                        <option value="">All</option>
+                        <option value="pending" {% if filters.verification_status == 'pending' %}selected{% endif %}>Pending</option>
+                        <option value="verified" {% if filters.verification_status == 'verified' %}selected{% endif %}>Verified</option>
+                        <option value="has_not_verified" {% if filters.verification_status == 'has_not_verified' %}selected{% endif %}>Has Not Verified</option>
+                    </select>
+                </div>
+                <div class="col-12 d-flex gap-2 justify-content-end">
+                    <a href="{% url 'verify_details_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+                    <button type="submit" class="btn btn-primary btn-sm px-4">Apply Filters</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Table -->
+    <div class="card shadow-sm border-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Aadhaar Number</th>
+                        <th>Student Name</th>
+                        <th>College</th>
+                        <th>Education Level</th>
+                        <th>Stream / Branch</th>
+                        <th>Year</th>
+                        <th>Verification Summary</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in page_obj %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'verify_details_student' row.app.id %}" class="fw-bold text-primary text-decoration-none">
+                                {{ row.app.aadhaar_number|default:"View Docs" }}
+                            </a>
+                        </td>
+                        <td>{{ row.app.full_name|default:"—" }}</td>
+                        <td>{{ row.app.institution|default:"—" }}</td>
+                        <td>{{ row.education_level_label }}</td>
+                        <td>{{ row.app.education_branch|default:"—" }}</td>
+                        <td>{{ row.app.year_of_study|default:"—" }}</td>
+                        <td>
+                            {% if row.total_docs == 0 %}
+                                <span class="badge bg-secondary">No Docs</span>
+                            {% else %}
+                                <span class="badge bg-success">{{ row.verified_count }}/{{ row.total_docs }} Verified</span>
+                                {% if row.rejected_count > 0 %}
+                                    <span class="badge bg-danger">{{ row.rejected_count }} Rejected</span>
+                                {% endif %}
+                                {% if row.pending_count > 0 %}
+                                    <span class="badge bg-warning text-dark">{{ row.pending_count }} Pending</span>
+                                {% endif %}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">No applications match the selected filters.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj.has_other_pages %}
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+            <span class="small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+            <nav>
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ filters.q }}&college={{ filters.college }}&education_level={{ filters.education_level }}&education_branch={{ filters.education_branch }}&year_of_study={{ filters.year_of_study }}&verification_status={{ filters.verification_status }}">Previous</a>
+                    </li>
+                    {% endif %}
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ filters.q }}&college={{ filters.college }}&education_level={{ filters.education_level }}&education_branch={{ filters.education_branch }}&year_of_study={{ filters.year_of_study }}&verification_status={{ filters.verification_status }}">Next</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

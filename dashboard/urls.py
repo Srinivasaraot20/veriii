@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import form_builder_views
+from . import verify_details_views
 
 urlpatterns = [
     path('', views.dashboard_home, name='dashboard_home'),
@@ -48,6 +49,10 @@ urlpatterns = [
     path('students/bulk-notify/', views.bulk_notify, name='bulk_notify'),
     path('students/bulk-print/', views.bulk_print, name='bulk_print'),
     path('verification/', views.verification_desk, name='verification_desk'),
+    path('verify-details/', verify_details_views.verify_details_list, name='verify_details_list'),
+    path('verify-details/<int:application_id>/', verify_details_views.verify_details_student, name='verify_details_student'),
+    path('verify-details/<int:application_id>/save-doc/', verify_details_views.save_single_document, name='save_single_document'),
+    path('verify-details/<int:application_id>/save-all/', verify_details_views.save_all_documents, name='save_all_documents'),
     path('reports/', views.reports_dashboard, name='reports_dashboard'),
     path('reports/daily/', views.report_daily, name='report_daily'),
     path('reports/daily/export/', views.report_daily_export, name='report_daily_export'),

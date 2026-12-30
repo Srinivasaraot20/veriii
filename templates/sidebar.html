@@ -44,12 +44,13 @@
 
         <!-- Document Verification -->
         <li class="nav-item mb-1">
-            <a class="nav-link rounded-3 d-flex align-items-center justify-content-between text-dark" data-bs-toggle="collapse" href="#docsCollapse" role="button" aria-expanded="false" aria-controls="docsCollapse">
+            <a class="nav-link rounded-3 d-flex align-items-center justify-content-between text-dark" data-bs-toggle="collapse" href="#docsCollapse" role="button" aria-expanded="{% if request.resolver_match.url_name == 'verify_details_list' or request.resolver_match.url_name == 'verify_details_student' or request.resolver_match.url_name == 'verification_desk' %}true{% else %}false{% endif %}" aria-controls="docsCollapse">
                 <div><span class="material-icons-round me-3 text-secondary align-middle">verified</span> Verification Desk</div>
                 <span class="material-icons-round fs-6 text-muted">expand_more</span>
             </a>
-            <div class="collapse ms-4 ps-2 border-start border-2 mt-1" id="docsCollapse">
+            <div class="collapse {% if request.resolver_match.url_name == 'verify_details_list' or request.resolver_match.url_name == 'verify_details_student' or request.resolver_match.url_name == 'verification_desk' %}show{% endif %} ms-4 ps-2 border-start border-2 mt-1" id="docsCollapse">
                 <ul class="nav flex-column">
+                    <li><a class="nav-link py-1 small {% if request.resolver_match.url_name == 'verify_details_list' or request.resolver_match.url_name == 'verify_details_student' %}active text-primary fw-bold{% else %}text-muted{% endif %}" href="{% url 'verify_details_list' %}">Verifying Details</a></li>
                     <li><a class="nav-link py-1 text-muted small" href="{% url 'verification_desk' %}">Aadhaar Queue</a></li>
                     <li><a class="nav-link py-1 text-muted small" href="{% url 'verification_desk' %}">Community Certs</a></li>
                     <li><a class="nav-link py-1 text-muted small" href="{% url 'verification_desk' %}">Biometrics (Photo/Thumb)</a></li>

@@ -238,3 +238,35 @@ class UploadedDocument(models.Model):
     def doc_type_display(self):
         return self.doc_type.replace('_', ' ').title()
 
+
+class DocumentVerification(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('verified', 'Verified'),
+        ('not_verified', 'Not Verified'),
+    ]
+
+    application = models.ForeignKey(
+        StudentApplication,
+        on_delete=models.CASCADE,
+        related_name='document_verifications',
+    )
+    document_type = models.CharField(max_length=60)
+    document_label = models.CharField(max_length=120)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    remark = models.TextField(blank=True, default='')
+    verified_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('application', 'document_type')
+        ordering = ['id']
+
+    def __str__(self):
+        return f"{self.application_id} - {self.document_label} ({self.status})"
+
