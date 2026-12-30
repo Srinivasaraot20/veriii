@@ -1,0 +1,51 @@
+# Virtual environments
+venv/
+myvenv/
+venv_windows_backup/
+.venv/
+env/
+ENV/
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Databases & local data (do not commit PII)
+*.sqlite3
+*.sqlite3-*
+*.db
+database/
+
+# Uploaded user media (do not commit student documents)
+media/
+
+# Static collection & build artifacts
+staticfiles/
+
+# Logs & runtime output
+logs/
+*.log
+nohup.out
+
+# IDE / editor / tool metadata
+.vscode/
+.idea/
+.qodo/
+.gitignore.save
+
+# Backups & duplicate project snapshot
+*.backup
+*_backup.py
+TRAINING PROJECT/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
