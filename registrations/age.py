@@ -17,7 +17,6 @@ def is_minor(dob, today=None):
 RELATION_CHOICES = (
     ('Father', 'Father'),
     ('Mother', 'Mother'),
-    ('Legal Guardian', 'Legal Guardian'),
 )
 
 AUTH_MODE_CHOICES = (
@@ -89,7 +88,7 @@ def validate_parent_consent(dob, data):
     errors = {}
 
     if normalized['parent_consent_relation'] not in dict(RELATION_CHOICES):
-        errors['parent_consent_relation'] = ['Select Father, Mother, or Legal Guardian.']
+        errors['parent_consent_relation'] = ['Select Father or Mother.']
 
     try:
         normalized['parent_consent_provider_name'] = normalize_parent_consent_name(

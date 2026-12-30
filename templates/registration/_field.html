@@ -5,6 +5,7 @@
     <label for="{{ field.field_name }}" class="fw-bold mb-2">{{ field.label }}{% if field.required %} *{% endif %}</label>
     <input type="text" class="form-control text-only" id="{{ field.field_name }}" name="{{ field.field_name }}"
         placeholder="{{ field.placeholder }}" value="{{ form_data|get_item:field.field_name }}" {% if field.required %}required{% endif %}
+        style="text-transform: uppercase;"
         inputmode="text" autocomplete="name">
     {% if field.field_name == 'mother_name' %}<div class="invalid-feedback">Mother's Name is required.</div>{% endif %}
 </div>

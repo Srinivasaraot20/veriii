@@ -420,7 +420,7 @@ class ConditionalParentGuardianDocumentTests(TestCase):
         cases = [
             ('Father', 'PAN Card', 'ABCDE1234F'),
             ('Mother', 'Driving Licence', 'MH12 20180012345'),
-            ('Legal Guardian', 'Passport', 'A1234567'),
+            ('Mother', 'Passport', 'A1234567'),
             ('Father', 'Voter ID', 'ABC1234567'),
         ]
         for idx, (relation, mode, auth_id) in enumerate(cases):

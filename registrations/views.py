@@ -18,6 +18,12 @@ from utilities.pdf_optimizer import compress_pdf
 from utilities.acknowledgement_generator import generate_acknowledgement_files
 from utilities.folder_manager import get_student_folder_name
 from registrations.age import is_minor
+from registrations.constants import (
+    EDUCATION_CONFIG,
+    PROGRAM_APPLYING_QUALIFICATION_MAP,
+    QUALIFICATION_STREAM_COURSES,
+    validate_program_applying_qualification,
+)
 from django.contrib import messages
 import mimetypes
 import os
@@ -110,6 +116,9 @@ def populate_app_from_data(app, cleaned):
     app.hall_ticket_number = cleaned.get('hall_ticket_number', '')
     app.registration_number = cleaned.get('registration_number', '')
     app.nielit_registration_number = cleaned.get('nielit_registration_number', '')
+    app.education_level = cleaned.get('education_level') or ''
+    app.education_branch = cleaned.get('education_branch') or ''
+    app.year_of_study = cleaned.get('year_of_study')
     app.applying_qualification = cleaned.get('applying_qualification', '12th or equivalent')
     app.qualification = cleaned.get('qualification')
     app.custom_stream = cleaned.get('custom_stream', '')
@@ -118,7 +127,9 @@ def populate_app_from_data(app, cleaned):
     app.percentage = cleaned.get('percentage')
     app.year_of_passing = cleaned.get('year_of_passing')
     app.training_partner = cleaned.get('training_partner')
-    app.batch_code = cleaned.get('batch_code', '')
+    # Preserve any existing DB batch_code when the student form omits the field
+    if cleaned.get('batch_code'):
+        app.batch_code = cleaned.get('batch_code')
     app.program_opting = cleaned.get('program_opting')
     app.aadhaar_number = cleaned.get('aadhaar_number', '')
     app.abc_id = cleaned.get('abc_id', '')
@@ -172,7 +183,11 @@ def build_preview_context(app, files=None):
     display_data['qualification'] = str(app.qualification) if app.qualification else "-"
     if app.qualification and str(app.qualification) == 'Other' and app.custom_stream:
         display_data['qualification'] = f"Other ({app.custom_stream})"
-    display_data['applying_qualification'] = dict(StudentApplication.APPLYING_QUALIFICATION_CHOICES).get(app.applying_qualification, app.applying_qualification or "-")
+    applying_qual_labels = dict(StudentApplication.APPLYING_QUALIFICATION_CHOICES)
+    for opts in PROGRAM_APPLYING_QUALIFICATION_MAP.values():
+        for opt in opts:
+            applying_qual_labels.setdefault(opt['value'], opt['label'])
+    display_data['applying_qualification'] = applying_qual_labels.get(app.applying_qualification, app.applying_qualification or "-")
     display_data['program_opting'] = str(app.program_opting) if app.program_opting else "-"
     display_data['mode_of_qualification'] = dict(StudentApplication.MODE_OF_QUALIFICATION_CHOICES).get(app.mode_of_qualification, app.mode_of_qualification or "-")
     display_data['completion_status'] = dict(StudentApplication.COMPLETION_STATUS_CHOICES).get(app.completion_status, app.completion_status or "-")
@@ -244,6 +259,9 @@ def build_preview_context(app, files=None):
         'hall_ticket_number': app.hall_ticket_number,
         'registration_number': app.registration_number,
         'nielit_registration_number': app.nielit_registration_number,
+        'education_level': app.education_level,
+        'education_branch': app.education_branch,
+        'year_of_study': app.year_of_study,
         'applying_qualification': app.applying_qualification,
         'mode_of_qualification': app.mode_of_qualification,
         'completion_status': app.completion_status,
@@ -255,6 +273,7 @@ def build_preview_context(app, files=None):
         'parent_consent_relation': app.parent_consent_relation,
         'parent_consent_provider_name': app.parent_consent_provider_name,
         'parent_consent_auth_mode': app.parent_consent_auth_mode,
+        'parent_consent_auth_id': app.parent_consent_auth_id,
         'parent_consent_auth_id_masked': app.masked_parent_consent_auth_id,
     }
 
@@ -280,8 +299,8 @@ def get_qualification_category(name):
     if '12th' in name_lower or 'equivalent' in name_lower:
         return '12th / Equivalent'
         
-    # 2. Diploma (prefix match â€” e.g. "Diploma in ..." or "2yrs of 3 yr dip...")
-    if name_lower.startswith('diploma in') or '2yrs of 3 yr dip' in name_lower:
+    # 2. Diploma (prefix match — e.g. "Diploma in ..." or "Diploma - ..." or "2yrs of 3 yr dip...")
+    if name_lower.startswith('diploma in') or name_lower.startswith('diploma -') or '2yrs of 3 yr dip' in name_lower:
         return 'Diploma'
         
     # 3. Postgraduate
@@ -300,7 +319,7 @@ def get_qualification_category(name):
         return 'B.Sc'
         
     # 6. Other Bachelor's Degrees
-    if any(name_lower.startswith(p) for p in ['b.com', 'bba', 'ba', 'bsw', 'bca', 'mbbs', 'bds', 'b.pharmacy', 'nursing', 'physiotherapy', 'llb', 'b.ed']):
+    if any(name_lower.startswith(p) for p in ['b.com', 'bba', 'ba', 'b.a.', 'b.voc', 'bsw', 'bca', 'bhm', 'bms', 'bpa', 'mbbs', 'bds', 'b.pharmacy', 'nursing', 'physiotherapy', 'llb', 'b.ed']):
         return "Other Bachelor's Degrees"
         
     return 'Other'
@@ -465,6 +484,9 @@ def registration_view(request):
         'qualifications': qualifications,
         'grouped_qualifications': grouped_qualifications,
         'qualifications_json': json.dumps(qualifications_list),
+        'education_config': EDUCATION_CONFIG,
+        'program_applying_qual_map': PROGRAM_APPLYING_QUALIFICATION_MAP,
+        'qualification_stream_courses': QUALIFICATION_STREAM_COURSES,
         'programs': Program.objects.filter(is_active=True).order_by('display_order'),
         'training_partners': TrainingPartner.objects.filter(is_active=True).order_by('display_order'),
         'educational_institutions': EducationalInstitution.objects.filter(is_active=True).order_by('name'),
@@ -822,10 +844,24 @@ def save_section(request):
             errors['area_village_name'] = ['Area/Village name must be between 2 and 255 characters.']
 
     elif section == 'education-details':
+        from .constants import validate_education_fields
+        edu_errors = validate_education_fields(
+            form_data.get('education_level'),
+            form_data.get('education_branch'),
+            form_data.get('year_of_study'),
+        )
+        errors.update(edu_errors)
+
         # Applying Qualification
         app_qual = form_data.get('applying_qualification', '')
+        prog_id = form_data.get('program_opting', '')
+        prog_obj = resolve_fk(Program, prog_id) if prog_id else None
         if not app_qual:
             errors['applying_qualification'] = ['Applying qualification is required.']
+        elif prog_obj:
+            prog_qual_err = validate_program_applying_qualification(prog_obj.name, app_qual)
+            if prog_qual_err:
+                errors['applying_qualification'] = [prog_qual_err]
 
         # Mode of Qualification
         mode = form_data.get('mode_of_qualification', '')
@@ -1001,6 +1037,15 @@ def save_section(request):
         next_section = 'education-details'
 
     elif section == 'education-details':
+        app.education_level = form_data.get('education_level', '') or ''
+        app.education_branch = form_data.get('education_branch', '') or ''
+        if form_data.get('year_of_study'):
+            try:
+                app.year_of_study = int(form_data['year_of_study'])
+            except (TypeError, ValueError):
+                app.year_of_study = None
+        else:
+            app.year_of_study = None
         app.applying_qualification = form_data.get('applying_qualification', '12th or equivalent')
         app.mode_of_qualification = form_data.get('mode_of_qualification', 'Full Time')
         app.completion_status = form_data.get('completion_status', 'Completed')
@@ -1018,7 +1063,8 @@ def save_section(request):
                 pass
         app.program_opting = resolve_fk(Program, form_data.get('program_opting'))
         app.training_partner = resolve_fk(TrainingPartner, form_data.get('training_partner'))
-        app.batch_code = form_data.get('batch_code', '')
+        if form_data.get('batch_code'):
+            app.batch_code = form_data.get('batch_code')
         app.institution = form_data.get('institution', '')
         app.hall_ticket_number = form_data.get('hall_ticket_number', '')
         app.registration_number = form_data.get('registration_number', '')
@@ -1659,8 +1705,8 @@ def auto_save_field(request):
                     except ValueError as exc:
                         return JsonResponse({'success': False, 'message': str(exc)})
             elif field == 'parent_consent_relation':
-                if value and value not in ('Father', 'Mother', 'Legal Guardian'):
-                    return JsonResponse({'success': False, 'message': 'Select Father, Mother, or Legal Guardian.'})
+                if value and value not in ('Father', 'Mother'):
+                    return JsonResponse({'success': False, 'message': 'Select Father or Mother.'})
             elif field == 'parent_consent_auth_mode':
                 if value and value not in ('PAN Card', 'Driving Licence', 'Passport', 'Voter ID'):
                     return JsonResponse({'success': False, 'message': 'Select a valid authentication mode.'})

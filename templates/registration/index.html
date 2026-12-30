@@ -28,6 +28,12 @@
             box-shadow 0.2s ease,
             background-color 0.2s ease;
     }
+    #education-details .ts-wrapper .ts-dropdown .option,
+    #education-details .ts-wrapper .ts-control .item {
+        white-space: normal;
+        word-break: break-word;
+        line-height: 1.4;
+    }
 
     #education-details .form-select:hover {
         border-color: #b6c2d9;
@@ -708,6 +714,54 @@
                     {% if group.section.slug == 'personal-details' %}
                     {% for field in group.fields %}
                     {% include 'registration/_field.html' %}
+                    {% if field.field_name == 'dob' %}
+                    <div class="mt-2 mb-2 p-3 border rounded-3 bg-light" id="parent-consent-section"
+                        style="grid-column: 1 / -1;"
+                        {% if not parent_consent_required %}hidden{% endif %}>
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="material-icons-round text-primary" aria-hidden="true"
+                                title="Since your age is below 18 years, parent or legal guardian consent and identity verification are required.">info</span>
+                            <h6 class="fw-bold mb-0">Parent / Guardian Consent &amp; Identity Verification</h6>
+                        </div>
+                        <div class="alert alert-info py-2 mb-3" role="note">
+                            Since your age is below 18 years, parent or legal guardian consent and identity verification are required to complete your registration.
+                        </div>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="parent_consent_relation" class="fw-bold mb-2">Consent Relation *</label>
+                                <select class="form-select" id="parent_consent_relation" name="parent_consent_relation">
+                                    <option value="">Select</option>
+                                    <option value="Father" {% if form_data.parent_consent_relation == 'Father' %}selected{% endif %}>Father</option>
+                                    <option value="Mother" {% if form_data.parent_consent_relation == 'Mother' %}selected{% endif %}>Mother</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="parent_consent_auth_mode" class="fw-bold mb-2">Consent Provider Authentication Mode *</label>
+                                <select class="form-select" id="parent_consent_auth_mode" name="parent_consent_auth_mode">
+                                    <option value="">Select authentication mode</option>
+                                    <option value="PAN Card" {% if form_data.parent_consent_auth_mode == 'PAN Card' %}selected{% endif %}>PAN Card</option>
+                                    <option value="Driving Licence" {% if form_data.parent_consent_auth_mode == 'Driving Licence' %}selected{% endif %}>Driving Licence</option>
+                                    <option value="Passport" {% if form_data.parent_consent_auth_mode == 'Passport' %}selected{% endif %}>Passport</option>
+                                    <option value="Voter ID" {% if form_data.parent_consent_auth_mode == 'Voter ID' %}selected{% endif %}>Voter ID</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="parent_consent_provider_name" class="fw-bold mb-2" id="parent-consent-provider-name-label">Consent Name *</label>
+                                <input type="text" class="form-control" id="parent_consent_provider_name"
+                                    name="parent_consent_provider_name" maxlength="150"
+                                    value="{{ form_data.parent_consent_provider_name|default:'' }}"
+                                    placeholder="Enter consent provider's full name as per selected ID">
+                            </div>
+                            <div class="form-group" id="parent-consent-auth-id-group" hidden>
+                                <label for="parent_consent_auth_id" class="fw-bold mb-2" id="parent-consent-auth-id-label">Authentication ID Number *</label>
+                                <input type="text" class="form-control" id="parent_consent_auth_id"
+                                    name="parent_consent_auth_id" maxlength="30"
+                                    value="{{ form_data.parent_consent_auth_id|default:'' }}"
+                                    placeholder="Select an authentication mode">
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
                     {% endfor %}
                     {% endif %}
                     {% endfor %}
@@ -755,6 +809,32 @@
                 </h4>
 
                 <div class="form-grid">
+
+                    <div class="form-group">
+                        <label for="id_education_level" class="fw-bold mb-2">Education Level / Qualification</label>
+                        <select class="form-select" id="id_education_level" name="education_level">
+                            <option value="">-- Select Education Level --</option>
+                            {% for key, cfg in education_config.items %}
+                            <option value="{{ key }}" {% if form_data.education_level == key %}selected{% endif %}>{{ cfg.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_education_branch" class="fw-bold mb-2">Branch / Specialization</label>
+                        <select class="form-select" id="id_education_branch" name="education_branch"
+                            data-initial-value="{{ form_data.education_branch|default:'' }}" disabled>
+                            <option value="">-- Select Education Level First --</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_year_of_study" class="fw-bold mb-2">Year of Study</label>
+                        <select class="form-select" id="id_year_of_study" name="year_of_study"
+                            data-initial-value="{{ form_data.year_of_study|default:'' }}" disabled>
+                            <option value="">-- Select Education Level First --</option>
+                        </select>
+                    </div>
 
                     {% for group in fb_sections %}
                     {% if group.section.slug == 'education-details' %}
@@ -2144,56 +2224,6 @@
                 {% endif %}
 
                 <!-- ========================================================
-         PARENT / GUARDIAN CONSENT & IDENTITY VERIFICATION
-         ======================================================== -->
-                <div class="mt-4 p-3 border rounded-3 bg-light" id="parent-consent-section"
-                    {% if not parent_consent_required %}hidden{% endif %}>
-                    <div class="d-flex align-items-center gap-2 mb-2">
-                        <span class="material-icons-round text-primary" aria-hidden="true"
-                            title="Since your age is below 18 years, parent or legal guardian consent and identity verification are required.">info</span>
-                        <h6 class="fw-bold mb-0">Parent / Guardian Consent &amp; Identity Verification</h6>
-                    </div>
-                    <div class="alert alert-info py-2 mb-3" role="note">
-                        Since your age is below 18 years, parent or legal guardian consent and identity verification are required to complete your registration.
-                    </div>
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="parent_consent_relation" class="fw-bold mb-2">Consent Relation *</label>
-                            <select class="form-select" id="parent_consent_relation" name="parent_consent_relation">
-                                <option value="">Select</option>
-                                <option value="Father" {% if form_data.parent_consent_relation == 'Father' %}selected{% endif %}>Father</option>
-                                <option value="Mother" {% if form_data.parent_consent_relation == 'Mother' %}selected{% endif %}>Mother</option>
-                                <option value="Legal Guardian" {% if form_data.parent_consent_relation == 'Legal Guardian' %}selected{% endif %}>Legal Guardian</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="parent_consent_provider_name" class="fw-bold mb-2">Consent Provider Name *</label>
-                            <input type="text" class="form-control" id="parent_consent_provider_name"
-                                name="parent_consent_provider_name" maxlength="150"
-                                value="{{ form_data.parent_consent_provider_name|default:'' }}"
-                                placeholder="Enter full name of parent or legal guardian">
-                        </div>
-                        <div class="form-group">
-                            <label for="parent_consent_auth_mode" class="fw-bold mb-2">Consent Provider Authentication Mode *</label>
-                            <select class="form-select" id="parent_consent_auth_mode" name="parent_consent_auth_mode">
-                                <option value="">Select authentication mode</option>
-                                <option value="PAN Card" {% if form_data.parent_consent_auth_mode == 'PAN Card' %}selected{% endif %}>PAN Card</option>
-                                <option value="Driving Licence" {% if form_data.parent_consent_auth_mode == 'Driving Licence' %}selected{% endif %}>Driving Licence</option>
-                                <option value="Passport" {% if form_data.parent_consent_auth_mode == 'Passport' %}selected{% endif %}>Passport</option>
-                                <option value="Voter ID" {% if form_data.parent_consent_auth_mode == 'Voter ID' %}selected{% endif %}>Voter ID</option>
-                            </select>
-                        </div>
-                        <div class="form-group" id="parent-consent-auth-id-group" hidden>
-                            <label for="parent_consent_auth_id" class="fw-bold mb-2" id="parent-consent-auth-id-label">Authentication ID Number *</label>
-                            <input type="text" class="form-control" id="parent_consent_auth_id"
-                                name="parent_consent_auth_id" maxlength="30"
-                                value="{{ form_data.parent_consent_auth_id|default:'' }}"
-                                placeholder="Select an authentication mode">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ========================================================
          DECLARATION
          ======================================================== -->
                 {% if fb_section_visible_declaration %}
@@ -2957,6 +2987,9 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ education_config|json_script:"education-config-data" }}
+{{ program_applying_qual_map|json_script:"program-applying-qual-data" }}
+{{ qualification_stream_courses|json_script:"qualification-stream-courses-data" }}
 <script>
 
     document.addEventListener("DOMContentLoaded", function () {
@@ -2986,10 +3019,99 @@
     const allQualifications = {{ qualifications_json| safe }};
 
     document.addEventListener('DOMContentLoaded', () => {
+        const eduConfigEl = document.getElementById('education-config-data');
+        const eduConfig = eduConfigEl ? JSON.parse(eduConfigEl.textContent || '{}') : {};
+        const eduLevelSelect = document.getElementById('id_education_level');
+        const eduBranchSelect = document.getElementById('id_education_branch');
+        const yearOfStudySelect = document.getElementById('id_year_of_study');
+        const yearOrdinalLabels = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
+
+        function populateCascadingEducation(restoreSaved) {
+            if (!eduLevelSelect || !eduBranchSelect || !yearOfStudySelect) return;
+            const level = eduLevelSelect.value;
+            const cfg = eduConfig[level];
+
+            const savedBranch = restoreSaved ? (eduBranchSelect.dataset.initialValue || '') : '';
+            const savedYear = restoreSaved ? (yearOfStudySelect.dataset.initialValue || '') : '';
+
+            eduBranchSelect.innerHTML = '';
+            yearOfStudySelect.innerHTML = '';
+
+            if (!cfg) {
+                const branchPlaceholder = document.createElement('option');
+                branchPlaceholder.value = '';
+                branchPlaceholder.textContent = '-- Select Education Level First --';
+                eduBranchSelect.appendChild(branchPlaceholder);
+                eduBranchSelect.disabled = true;
+
+                const yearPlaceholder = document.createElement('option');
+                yearPlaceholder.value = '';
+                yearPlaceholder.textContent = '-- Select Education Level First --';
+                yearOfStudySelect.appendChild(yearPlaceholder);
+                yearOfStudySelect.disabled = true;
+                return;
+            }
+
+            const branchDefault = document.createElement('option');
+            branchDefault.value = '';
+            branchDefault.textContent = '-- Select Branch / Specialization --';
+            eduBranchSelect.appendChild(branchDefault);
+            (cfg.branches || []).forEach(branch => {
+                const opt = document.createElement('option');
+                opt.value = branch;
+                opt.textContent = branch;
+                if (restoreSaved && savedBranch === branch) {
+                    opt.selected = true;
+                }
+                eduBranchSelect.appendChild(opt);
+            });
+            eduBranchSelect.disabled = false;
+
+            const yearDefault = document.createElement('option');
+            yearDefault.value = '';
+            yearDefault.textContent = '-- Select Year of Study --';
+            yearOfStudySelect.appendChild(yearDefault);
+            const maxYears = Number(cfg.max_years) || 0;
+            for (let y = 1; y <= maxYears; y += 1) {
+                const opt = document.createElement('option');
+                opt.value = String(y);
+                opt.textContent = yearOrdinalLabels[y - 1] || `${y} Year`;
+                if (restoreSaved && String(savedYear) === String(y)) {
+                    opt.selected = true;
+                }
+                yearOfStudySelect.appendChild(opt);
+            }
+            yearOfStudySelect.disabled = false;
+        }
+
+        if (eduLevelSelect) {
+            eduLevelSelect.addEventListener('change', () => populateCascadingEducation(false));
+            populateCascadingEducation(true);
+        }
+        ['full_name', 'father_name', 'mother_name'].forEach(fieldId => {
+            const el = document.getElementById(fieldId);
+            if (!el) return;
+            if (el.value) {
+                el.value = el.value.toUpperCase();
+            }
+            el.addEventListener('input', () => {
+                const start = el.selectionStart;
+                const end = el.selectionEnd;
+                const upper = el.value.toUpperCase();
+                if (el.value !== upper) {
+                    el.value = upper;
+                    if (start !== null && end !== null) {
+                        el.setSelectionRange(start, end);
+                    }
+                }
+            });
+        });
+
         const dobInput = document.getElementById('dob');
         const parentConsentSection = document.getElementById('parent-consent-section');
         const consentRelation = document.getElementById('parent_consent_relation');
         const consentProviderName = document.getElementById('parent_consent_provider_name');
+        const consentProviderNameLabel = document.getElementById('parent-consent-provider-name-label');
         const consentAuthMode = document.getElementById('parent_consent_auth_mode');
         const consentAuthIdGroup = document.getElementById('parent-consent-auth-id-group');
         const consentAuthId = document.getElementById('parent_consent_auth_id');
@@ -3018,7 +3140,10 @@
             if (consentAuthId) consentAuthId.required = isMinor && Boolean(consentAuthMode && consentAuthMode.value);
             if (!isMinor) {
                 [consentRelation, consentProviderName, consentAuthMode, consentAuthId].forEach(el => {
-                    if (el) el.classList.remove('is-valid', 'is-invalid');
+                    if (el) {
+                        el.classList.remove('is-valid', 'is-invalid');
+                        if (el.id) clearError(el.id);
+                    }
                 });
             }
         };
@@ -3065,10 +3190,25 @@
             return normalized;
         };
 
+        const consentNameConfig = {
+            'PAN Card': 'Enter the name as per the PAN card',
+            'Passport': 'Enter the name as per Passport',
+            'Driving Licence': 'Enter the name as per Driving License',
+            'Voter ID': 'Enter the name as per Voter ID'
+        };
+        const defaultConsentNamePrompt = "Enter consent provider's full name as per selected ID";
+
         if (consentAuthMode) {
             const updateAuthMode = () => {
                 const mode = consentAuthMode.value;
                 const config = parentAuthIdConfig[mode];
+                const namePrompt = consentNameConfig[mode] || defaultConsentNamePrompt;
+                if (consentProviderNameLabel) {
+                    consentProviderNameLabel.textContent = (consentNameConfig[mode] ? namePrompt : 'Consent Name') + ' *';
+                }
+                if (consentProviderName) {
+                    consentProviderName.placeholder = namePrompt;
+                }
                 if (config) {
                     consentAuthIdGroup.hidden = false;
                     consentAuthIdLabel.textContent = config.label;
@@ -3134,7 +3274,19 @@
             sortField: { field: "text", direction: "asc" }
         });
         let applyQualSelect = new TomSelect('#applying_qualification', { create: false, sortField: false });
-        let qualSelect = new TomSelect('#qualification', { create: false, sortField: [{ field: '$order' }] });
+        const programApplyingQualEl = document.getElementById('program-applying-qual-data');
+        const programApplyingQualMap = programApplyingQualEl ? JSON.parse(programApplyingQualEl.textContent || '{}') : {};
+        const defaultApplyingQualOptions = Object.values(applyQualSelect.options)
+            .filter(opt => opt && opt.value)
+            .map(opt => ({ value: opt.value, text: opt.text }));
+        let qualSelect = new TomSelect('#qualification', {
+            create: false,
+            maxOptions: null,
+            searchField: ['text'],
+            sortField: [{ field: '$order' }]
+        });
+        const qualStreamCoursesEl = document.getElementById('qualification-stream-courses-data');
+        const qualStreamCourses = qualStreamCoursesEl ? JSON.parse(qualStreamCoursesEl.textContent || '{}') : {};
         let tpSelect = new TomSelect('#training_partner', { create: false, sortField: { field: "text", direction: "asc" } });
 
         function updateQualifications(applyingQualValue, selectedQualId = null) {
@@ -3142,58 +3294,98 @@
 
             const currentVal = selectedQualId || qualSelect.getValue();
 
-            qualSelect.clear();
+            qualSelect.clear(true);
             qualSelect.clearOptions();
 
-            let allowedCategories = [];
-            if (applyingQualValue === '12th or equivalent') {
-                allowedCategories = ['12th / Equivalent'];
-            } else if (applyingQualValue === '2yrs of 3 yr dip in ECE/EE/CS/IT and allied branches after 10th') {
-                allowedCategories = ['Diploma'];
-            } else if (applyingQualValue === 'Previous relevant Qualification of NSQF Level 3' ||
-                applyingQualValue === 'Previous relevant Qualification of NSQF Level 5') {
-                allowedCategories = ['Diploma', 'Other'];
-            } else if (applyingQualValue === 'Pursing 3rd yr of UG in CS/IT/ECE/EE/allied branches' ||
-                applyingQualValue === 'Pursing 3rd yr of UG in CS/IT /ECE/EE/allied branches') {
-                allowedCategories = ['B.Tech / Engineering', 'B.Sc', "Other Bachelor's Degrees"];
-            } else if (applyingQualValue === 'Completed 3 year of UG in CS/IT/ECE/EE/allied branches') {
-                allowedCategories = ['B.Tech / Engineering', 'B.Sc', "Other Bachelor's Degrees", 'Postgraduate'];
+            const eduLevelEl = document.getElementById('id_education_level');
+            const selectedEduLevel = eduLevelEl ? eduLevelEl.value : '';
+            const streamCourseList = (selectedEduLevel && qualStreamCourses[selectedEduLevel])
+                ? qualStreamCourses[selectedEduLevel]
+                : null;
+
+            let validIds = new Set();
+
+            if (streamCourseList && streamCourseList.length > 0) {
+                const byName = new Map();
+                allQualifications.forEach(q => byName.set(q.name, q));
+                const groupLabel = selectedEduLevel === 'btech'
+                    ? 'B.Tech / Engineering'
+                    : (selectedEduLevel === 'diploma' ? 'Diploma' : 'Degree / UG Honours');
+                qualSelect.addOptionGroup(groupLabel, { label: groupLabel });
+
+                streamCourseList.forEach((courseName, idx) => {
+                    const q = byName.get(courseName);
+                    if (q) {
+                        const valStr = q.id.toString();
+                        validIds.add(valStr);
+                        qualSelect.addOption({
+                            value: valStr,
+                            text: q.name,
+                            optgroup: groupLabel,
+                            $order: idx + 1
+                        });
+                    }
+                });
             } else {
-                allowedCategories = ['12th / Equivalent', 'Diploma', 'B.Tech / Engineering', 'B.Sc', "Other Bachelor's Degrees", 'Postgraduate', 'Other'];
+                let allowedCategories = [];
+                if (applyingQualValue === '12th or equivalent') {
+                    allowedCategories = ['12th / Equivalent'];
+                } else if (applyingQualValue === '2yrs of 3 yr dip in ECE/EE/CS/IT and allied branches after 10th') {
+                    allowedCategories = ['Diploma'];
+                } else if (applyingQualValue === 'Previous relevant Qualification of NSQF Level 3' ||
+                    applyingQualValue === 'Previous relevant Qualification of NSQF Level 5') {
+                    allowedCategories = ['Diploma', 'Other'];
+                } else if (applyingQualValue === 'Pursing 3rd yr of UG in CS/IT/ECE/EE/allied branches' ||
+                    applyingQualValue === 'Pursing 3rd yr of UG in CS/IT /ECE/EE/allied branches') {
+                    allowedCategories = ['B.Tech / Engineering', 'B.Sc', "Other Bachelor's Degrees"];
+                } else if (applyingQualValue === 'Completed 3 year of UG in CS/IT/ECE/EE/allied branches') {
+                    allowedCategories = ['B.Tech / Engineering', 'B.Sc', "Other Bachelor's Degrees", 'Postgraduate'];
+                } else {
+                    allowedCategories = ['12th / Equivalent', 'Diploma', 'B.Tech / Engineering', 'B.Sc', "Other Bachelor's Degrees", 'Postgraduate', 'Other'];
+                }
+
+                const categories = [
+                    '12th / Equivalent',
+                    'Diploma',
+                    'B.Tech / Engineering',
+                    'B.Sc',
+                    "Other Bachelor's Degrees",
+                    'Postgraduate',
+                    'Other'
+                ];
+
+                categories.forEach(cat => {
+                    if (allowedCategories.includes(cat)) {
+                        qualSelect.addOptionGroup(cat, { label: cat });
+                    }
+                });
+
+                allQualifications.forEach((q, idx) => {
+                    if (allowedCategories.includes(q.category)) {
+                        const valStr = q.id.toString();
+                        validIds.add(valStr);
+                        qualSelect.addOption({
+                            value: valStr,
+                            text: q.name,
+                            optgroup: q.category,
+                            $order: idx + 1
+                        });
+                    }
+                });
             }
-
-            const categories = [
-                '12th / Equivalent',
-                'Diploma',
-                'B.Tech / Engineering',
-                'B.Sc',
-                "Other Bachelor's Degrees",
-                'Postgraduate',
-                'Other'
-            ];
-
-            categories.forEach(cat => {
-                if (allowedCategories.includes(cat)) {
-                    qualSelect.addOptionGroup(cat, { label: cat });
-                }
-            });
-
-            allQualifications.forEach((q, idx) => {
-                if (allowedCategories.includes(q.category)) {
-                    qualSelect.addOption({
-                        value: q.id.toString(),
-                        text: q.name,
-                        optgroup: q.category,
-                        $order: idx + 1
-                    });
-                }
-            });
 
             qualSelect.refreshOptions(false);
 
-            if (currentVal) {
-                qualSelect.setValue(currentVal);
+            if (currentVal && validIds.has(String(currentVal))) {
+                qualSelect.setValue(String(currentVal), true);
             }
+        }
+
+        const eduLevelForStream = document.getElementById('id_education_level');
+        if (eduLevelForStream) {
+            eduLevelForStream.addEventListener('change', () => {
+                updateQualifications(applyQualSelect ? applyQualSelect.getValue() : '');
+            });
         }
 
         applyQualSelect.on('change', function (value) {
@@ -3203,7 +3395,48 @@
             }
         });
 
+        function filterApplyingQualificationByProgram(preserveValue) {
+            if (!applyQualSelect) return;
+            const progEl = document.getElementById('program_opting');
+            const progOpt = progEl && progEl.selectedIndex >= 0 ? progEl.options[progEl.selectedIndex] : null;
+            let norm = (progOpt && progOpt.value ? progOpt.text : '').trim().toLowerCase().replace(/\s+/g, ' ');
+            norm = norm.replace(/\s+and\s+/g, ' & ');
+
+            let mappedKey = null;
+            if (norm) {
+                if (programApplyingQualMap[norm]) {
+                    mappedKey = norm;
+                } else {
+                    mappedKey = Object.keys(programApplyingQualMap).find(k => norm.includes(k)) || null;
+                }
+            }
+
+            const prevVal = applyQualSelect.getValue();
+            const targetOptions = mappedKey
+                ? programApplyingQualMap[mappedKey].map(o => ({ value: o.value, text: o.label }))
+                : defaultApplyingQualOptions;
+
+            applyQualSelect.clear(true);
+            applyQualSelect.clearOptions();
+            targetOptions.forEach((opt, idx) => {
+                applyQualSelect.addOption({
+                    value: opt.value,
+                    text: opt.text,
+                    $order: idx + 1
+                });
+            });
+            applyQualSelect.refreshOptions(false);
+
+            const isStillValid = prevVal && targetOptions.some(o => o.value === prevVal);
+            if (preserveValue && isStillValid) {
+                applyQualSelect.setValue(prevVal, true);
+            } else if (!preserveValue && isStillValid) {
+                applyQualSelect.setValue(prevVal, true);
+            }
+        }
+
         // Initialize based on saved value
+        filterApplyingQualificationByProgram(true);
         const initialApplyingQual = applyQualSelect.getValue();
         const initialQual = "{{ form_data.qualification|default:'' }}";
         updateQualifications(initialApplyingQual, initialQual);
@@ -3463,6 +3696,8 @@
 
         if (programSelect) {
             programSelect.addEventListener('change', function () {
+                filterApplyingQualificationByProgram(false);
+                updateQualifications(applyQualSelect ? applyQualSelect.getValue() : '');
                 updateYearOfPassingField();
                 updateOtherDocumentsChecklist();
             });

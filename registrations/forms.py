@@ -2,6 +2,12 @@ from django import forms
 from django.core.exceptions import ValidationError
 from .models import StudentApplication, SUBMITTED_STATUS_CODES
 from .age import RELATION_CHOICES, AUTH_MODE_CHOICES, validate_parent_consent
+from .constants import (
+    EDUCATION_CONFIG,
+    PROGRAM_APPLYING_QUALIFICATION_MAP,
+    validate_education_fields,
+    validate_program_applying_qualification,
+)
 from .year_of_passing import validate_year_of_passing
 from masterdata.models import District, State, Country
 class StudentApplicationForm(forms.ModelForm):
@@ -15,6 +21,17 @@ class StudentApplicationForm(forms.ModelForm):
                 "id": "institution",
                 "autocomplete": "off",
             }
+        ),
+    )
+
+    applying_qualification = forms.ChoiceField(
+        required=True,
+        choices=tuple(
+            list(StudentApplication.APPLYING_QUALIFICATION_CHOICES) + [
+                (opt['value'], opt['label'])
+                for opts in PROGRAM_APPLYING_QUALIFICATION_MAP.values()
+                for opt in opts
+            ]
         ),
     )
 
@@ -146,10 +163,11 @@ class StudentApplicationForm(forms.ModelForm):
             'communication_address', 'country', 'state', 'district', 'pincode', 'area_village_name',
             'institution', 'hall_ticket_number', 'registration_number',
             'nielit_registration_number',
+            'education_level', 'education_branch', 'year_of_study',
             'applying_qualification', 'qualification', 'custom_stream',
             'program_opting',
             'mode_of_qualification', 'completion_status', 'percentage',
-            'year_of_passing', 'training_partner', 'batch_code',
+            'year_of_passing', 'training_partner',
             'aadhaar_number', 'abc_id', 'distinguishing_mark', 'consent_given',
             'parent_consent_relation', 'parent_consent_provider_name',
             'parent_consent_auth_mode', 'parent_consent_auth_id',
@@ -175,6 +193,14 @@ class StudentApplicationForm(forms.ModelForm):
         for field_name, field_errors in consent_errors.items():
             for error in field_errors:
                 self.add_error(field_name, error)
+        edu_errors = validate_education_fields(
+            cleaned_data.get('education_level'),
+            cleaned_data.get('education_branch'),
+            cleaned_data.get('year_of_study'),
+        )
+        for field_name, field_errors in edu_errors.items():
+            for error in field_errors:
+                self.add_error(field_name, error)
         mobile = cleaned_data.get('mobile_number')
         alt_mobile = cleaned_data.get('alternative_mobile')
         state = cleaned_data.get('state')
@@ -183,6 +209,13 @@ class StudentApplicationForm(forms.ModelForm):
         gender = cleaned_data.get('gender')
         qualification = cleaned_data.get('qualification')
         program_opting = cleaned_data.get('program_opting')
+        if program_opting:
+            prog_qual_err = validate_program_applying_qualification(
+                program_opting.name,
+                cleaned_data.get('applying_qualification'),
+            )
+            if prog_qual_err:
+                self.add_error('applying_qualification', prog_qual_err)
         aadhaar = cleaned_data.get('aadhaar_number')
         email = cleaned_data.get('email')
         abc_id = cleaned_data.get('abc_id')
@@ -341,13 +374,13 @@ class StudentApplicationForm(forms.ModelForm):
         return value
 
     def clean_full_name(self):
-        return self.validate_name_field(self.cleaned_data.get('full_name', ''))
+        return self.validate_name_field(self.cleaned_data.get('full_name', '')).strip().upper()
 
     def clean_father_name(self):
-        return self.validate_name_field(self.cleaned_data.get('father_name', ''))
+        return self.validate_name_field(self.cleaned_data.get('father_name', '')).strip().upper()
 
     def clean_mother_name(self):
-        return self.validate_name_field(self.cleaned_data.get('mother_name', ''))
+        return self.validate_name_field(self.cleaned_data.get('mother_name', '')).strip().upper()
 
     def clean_email(self):
         email = self.cleaned_data.get('email')
