@@ -163,7 +163,7 @@ def validate_education_fields(education_level, education_branch, year_of_study):
 
     cfg = EDUCATION_CONFIG[level]
     if not branch or branch not in cfg['branches']:
-        errors['education_branch'] = ['Please select a valid Branch / Specialization for the selected Education Level.']
+        errors['education_branch'] = ['Please select a valid Stream of Qualification for the selected Education Level.']
 
     if year_of_study in (None, ''):
         errors['year_of_study'] = ['Please select a valid Year of Study.']

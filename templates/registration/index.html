@@ -785,7 +785,9 @@
                     {% for group in fb_sections %}
                     {% if group.section.slug == 'contact-details' %}
                     {% for field in group.fields %}
+                    {% if field.field_name != 'qualification' %}
                     {% include 'registration/_field.html' %}
+                    {% endif %}
                     {% endfor %}
                     {% endif %}
                     {% endfor %}
@@ -821,7 +823,7 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="id_education_branch" class="fw-bold mb-2">Branch / Specialization</label>
+                        <label for="id_education_branch" class="fw-bold mb-2">Stream of Qualification</label>
                         <select class="form-select" id="id_education_branch" name="education_branch"
                             data-initial-value="{{ form_data.education_branch|default:'' }}" disabled>
                             <option value="">-- Select Education Level First --</option>
@@ -840,7 +842,9 @@
                     {% if group.section.slug == 'education-details' %}
 
                     {% for field in group.fields %}
+                    {% if field.field_name != 'qualification' %}
                     {% include 'registration/_field.html' %}
+                    {% endif %}
                     {% endfor %}
 
                     {% endif %}
@@ -3054,7 +3058,7 @@
 
             const branchDefault = document.createElement('option');
             branchDefault.value = '';
-            branchDefault.textContent = '-- Select Branch / Specialization --';
+            branchDefault.textContent = '-- Select Stream of Qualification --';
             eduBranchSelect.appendChild(branchDefault);
             (cfg.branches || []).forEach(branch => {
                 const opt = document.createElement('option');
@@ -3279,12 +3283,13 @@
         const defaultApplyingQualOptions = Object.values(applyQualSelect.options)
             .filter(opt => opt && opt.value)
             .map(opt => ({ value: opt.value, text: opt.text }));
-        let qualSelect = new TomSelect('#qualification', {
+        const qualEl = document.getElementById('qualification');
+        let qualSelect = qualEl ? new TomSelect(qualEl, {
             create: false,
             maxOptions: null,
             searchField: ['text'],
             sortField: [{ field: '$order' }]
-        });
+        }) : null;
         const qualStreamCoursesEl = document.getElementById('qualification-stream-courses-data');
         const qualStreamCourses = qualStreamCoursesEl ? JSON.parse(qualStreamCoursesEl.textContent || '{}') : {};
         let tpSelect = new TomSelect('#training_partner', { create: false, sortField: { field: "text", direction: "asc" } });
@@ -3442,6 +3447,7 @@
         updateQualifications(initialApplyingQual, initialQual);
 
         // Qualification Other Toggle
+        if (qualSelect) {
         qualSelect.on('change', function (value) {
             const container = document.getElementById('custom_stream_container');
             const input = document.getElementById('custom_stream');
@@ -3458,6 +3464,7 @@
                 updateYearOfPassingField();
             }
         });
+        }
 
         // Program-based Year of Passing generator & dependency manager
         const yopSelect = document.getElementById('year_of_passing');

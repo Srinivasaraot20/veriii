@@ -255,8 +255,6 @@ class StudentApplicationForm(forms.ModelForm):
             self.add_error('district', 'District is required.')
         if not country:
             self.add_error('country', 'Country is required.')
-        if not qualification:
-            self.add_error('qualification', 'Qualification is required.')
         if not program_opting:
             self.add_error('program_opting', 'Program opting is required.')
 

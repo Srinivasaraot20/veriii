@@ -170,6 +170,239 @@ def save_documents_to_db(app, files):
                 doc.compressed_file.save('optimized.jpg' if file_info.get('metadata') else f"compressed_{file_info['filename']}", File(f), save=False)
         doc.save()
 
+def build_preview_data(application, exclude_fields=None):
+    """Dynamically build ordered preview sections and document previews from a StudentApplication instance."""
+    from datetime import date
+    from django.db import models as dj_models
+    from .year_of_passing import get_year_of_passing_rule
+
+    default_excluded = {
+        'id', 'pk', 'application_number', 'storage_folder', 'status',
+        'verification_status', 'is_archived', 'remarks', 'approved_by',
+        'approval_date', 'created_at', 'updated_at', 'ip_address',
+        'consent_given', 'batch_code', 'custom_stream', 'qualification',
+    }
+    excluded = default_excluded | set(exclude_fields or ())
+
+    minor_consent_fields = {
+        'parent_consent_relation',
+        'parent_consent_provider_name',
+        'parent_consent_auth_mode',
+        'parent_consent_auth_id',
+    }
+    minor_flag = is_minor(application.dob)
+
+    exact_age = None
+    if application.dob:
+        today = date.today()
+        exact_age = today.year - application.dob.year - (
+            (today.month, today.day) < (application.dob.month, application.dob.day)
+        )
+
+    applying_qual_labels = dict(StudentApplication.APPLYING_QUALIFICATION_CHOICES)
+    for opts in PROGRAM_APPLYING_QUALIFICATION_MAP.values():
+        for opt in opts:
+            applying_qual_labels.setdefault(opt['value'], opt['label'])
+
+    yop_rule = get_year_of_passing_rule(
+        program_name=application.program_opting.name if application.program_opting else '',
+        applying_qualification=application.applying_qualification or '',
+        completion_status=application.completion_status or '',
+        qualification_name=application.qualification.name if application.qualification else '',
+    )
+
+    label_overrides = {
+        'full_name': 'Full Name',
+        'father_name': "Father's Name",
+        'mother_name': "Mother's Name",
+        'dob': 'Date of Birth',
+        'gender': 'Gender',
+        'ex_serviceman': 'Ex-Serviceman',
+        'occupation': 'Occupation',
+        'religion': 'Religion',
+        'community': 'Community',
+        'marital_status': 'Marital Status',
+        'nationality': 'Nationality',
+        'physically_handicapped': 'Physically Handicapped',
+        'annual_income': 'Annual Income',
+        'mobile_number': 'Mobile Number',
+        'aadhaar_number': 'Aadhaar Number',
+        'alternative_mobile': 'Alternate Phone Number',
+        'email': 'Email Address',
+        'communication_address': 'Complete Address',
+        'country': 'Country',
+        'state': 'State',
+        'district': 'District',
+        'pincode': 'Pincode',
+        'area_village_name': 'Area / Village Name',
+        'program_opting': 'Name of the program opting',
+        'applying_qualification': 'Applying Qualification',
+        'education_level': 'Education Level / Qualification',
+        'education_branch': 'Stream of Qualification',
+        'year_of_study': 'Year of Study',
+        'mode_of_qualification': 'Mode of Qualification',
+        'completion_status': 'Completion Status',
+        'qualification': 'Stream of Qualification',
+        'percentage': 'Percentage',
+        'year_of_passing': yop_rule['label'] or 'Year of Passing',
+        'training_partner': 'Training Partner/ATC',
+        'institution': 'Institution',
+        'hall_ticket_number': 'Hall Ticket Number',
+        'registration_number': 'Registration Number',
+        'abc_id': 'ABC ID (Apaar ID)',
+        'nielit_registration_number': 'NIELIT Registration Number',
+        'distinguishing_mark': 'Distinguishing Mark',
+        'parent_consent_relation': 'Consent Relation',
+        'parent_consent_provider_name': 'Consent Provider Name',
+        'parent_consent_auth_mode': 'Authentication Mode',
+        'parent_consent_auth_id': 'Authentication ID',
+    }
+
+    image_exts = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+    field_values = {}
+    preview_documents = []
+    concrete_fields = []
+
+    for field in application._meta.get_fields():
+        if getattr(field, 'auto_created', False) or getattr(field, 'many_to_many', False) or getattr(field, 'one_to_many', False):
+            continue
+        fname = field.name
+        if fname in excluded:
+            continue
+        if fname in minor_consent_fields and not minor_flag:
+            continue
+
+        concrete_fields.append(field)
+        raw_val = getattr(application, fname, None)
+
+        if isinstance(field, dj_models.FileField):
+            if raw_val and getattr(raw_val, 'name', ''):
+                ext = os.path.splitext(raw_val.name)[1].lower()
+                preview_documents.append({
+                    'label': label_overrides.get(fname, str(field.verbose_name).title()),
+                    'url': raw_val.url,
+                    'name': os.path.basename(raw_val.name),
+                    'is_image': ext in image_exts,
+                    'is_pdf': ext == '.pdf',
+                })
+            continue
+
+        if isinstance(field, dj_models.BooleanField):
+            formatted = 'Yes' if raw_val else 'No'
+        elif fname == 'applying_qualification':
+            formatted = applying_qual_labels.get(raw_val, raw_val) if raw_val else '—'
+        elif fname == 'education_level':
+            cfg = EDUCATION_CONFIG.get(raw_val)
+            formatted = cfg['label'] if cfg else (raw_val or '—')
+        elif fname == 'year_of_study' and raw_val:
+            ordinals = {1: '1st Year', 2: '2nd Year', 3: '3rd Year', 4: '4th Year'}
+            formatted = ordinals.get(raw_val, str(raw_val))
+        elif fname == 'qualification' and raw_val:
+            formatted = f"Other ({application.custom_stream})" if str(raw_val) == 'Other' and application.custom_stream else str(raw_val)
+        elif getattr(field, 'choices', None):
+            display_fn = getattr(application, f'get_{fname}_display', None)
+            formatted = display_fn() if callable(display_fn) and raw_val not in (None, '') else (raw_val or '—')
+        elif raw_val in (None, ''):
+            formatted = '—'
+        else:
+            formatted = str(raw_val)
+
+        field_values[fname] = {
+            'name': fname,
+            'label': label_overrides.get(fname, str(field.verbose_name).replace('_', ' ').title()),
+            'value': formatted,
+            'full_width': fname == 'communication_address',
+        }
+
+    rendered_fields = set()
+
+    def build_rows(field_names):
+        rows = []
+        for fn in field_names:
+            if fn == 'age':
+                rows.append({
+                    'name': 'age',
+                    'label': 'Age',
+                    'value': f'{exact_age} years' if exact_age is not None else '—',
+                    'full_width': False,
+                })
+                continue
+            if fn in field_values:
+                rows.append(field_values[fn])
+                rendered_fields.add(fn)
+        return rows
+
+    preview_sections = [
+        {
+            'id': 'collapsePersonal',
+            'icon': 'person',
+            'title': 'Personal Details',
+            'rows': build_rows([
+                'full_name', 'father_name', 'mother_name', 'dob', 'age', 'gender',
+                'ex_serviceman', 'occupation', 'religion', 'community',
+                'marital_status', 'nationality', 'physically_handicapped', 'annual_income',
+            ]),
+        },
+    ]
+
+    if minor_flag:
+        preview_sections.append({
+            'id': 'collapseConsentVerification',
+            'icon': 'verified_user',
+            'title': 'Parent / Guardian Consent & Identity Verification',
+            'rows': build_rows([
+                'parent_consent_relation', 'parent_consent_provider_name',
+                'parent_consent_auth_mode', 'parent_consent_auth_id',
+            ]),
+        })
+
+    preview_sections.extend([
+        {
+            'id': 'collapseContact',
+            'icon': 'contact_mail',
+            'title': 'Contact Details & Address',
+            'rows': build_rows([
+                'mobile_number', 'aadhaar_number', 'alternative_mobile', 'email',
+                'communication_address', 'country', 'state', 'district', 'pincode',
+                'area_village_name',
+            ]),
+        },
+        {
+            'id': 'collapseEdu',
+            'icon': 'school',
+            'title': 'Educational Details',
+            'rows': build_rows([
+                'program_opting', 'applying_qualification', 'education_level',
+                'education_branch', 'year_of_study', 'mode_of_qualification',
+                'completion_status', 'qualification', 'percentage', 'year_of_passing',
+                'training_partner', 'institution', 'hall_ticket_number',
+                'registration_number', 'abc_id', 'nielit_registration_number',
+            ]),
+        },
+        {
+            'id': 'collapseId',
+            'icon': 'badge',
+            'title': 'Identification',
+            'rows': build_rows(['aadhaar_number', 'distinguishing_mark']),
+        },
+    ])
+
+    additional_rows = [
+        field_values[f.name]
+        for f in concrete_fields
+        if f.name in field_values and f.name not in rendered_fields
+    ]
+    if additional_rows:
+        preview_sections.append({
+            'id': 'collapseAdditional',
+            'icon': 'post_add',
+            'title': 'Additional Details',
+            'rows': additional_rows,
+        })
+
+    return preview_sections, preview_documents
+
+
 def build_preview_context(app, files=None):
     """Build the preview template context from a DB-backed StudentApplication."""
     display_data = {}
@@ -277,11 +510,26 @@ def build_preview_context(app, files=None):
         'parent_consent_auth_id_masked': app.masked_parent_consent_auth_id,
     }
 
+    preview_sections, preview_documents = build_preview_data(app)
+    image_exts = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+    for doc_item in document_sections:
+        if doc_item['uploaded']:
+            ext = os.path.splitext(doc_item['filename'] or '')[1].lower()
+            preview_documents.append({
+                'label': doc_item['label'],
+                'url': doc_item['file_url'],
+                'name': doc_item['filename'],
+                'is_image': ext in image_exts or not doc_item['is_pdf'],
+                'is_pdf': ext == '.pdf' or doc_item['is_pdf'],
+            })
+
     return {
         'data': data,
         'display_data': display_data,
         'db_documents': db_documents,
         'document_sections': document_sections,
+        'preview_sections': preview_sections,
+        'preview_documents': preview_documents,
         'masked_aadhaar': masked_aadhaar,
         'parent_consent_required': parent_consent_required,
         'app': app,
@@ -873,10 +1121,8 @@ def save_section(request):
         if not comp_status:
             errors['completion_status'] = ['Completion status is required.']
 
-        # Stream of Qualification (qualification)
+        # Stream of Qualification (qualification) - optional legacy field
         qual_id = form_data.get('qualification', '')
-        if not qual_id:
-            errors['qualification'] = ['Stream of qualification is required.']
 
         # Custom Stream
         stream = form_data.get('custom_stream', '')

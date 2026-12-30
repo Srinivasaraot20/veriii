@@ -118,118 +118,24 @@
             </div>
             {% endif %}
 
-            <!-- Section 1: Personal Details -->
+            {% for section in preview_sections %}
             <div class="preview-card">
-                <div class="preview-header" data-bs-toggle="collapse" data-bs-target="#collapsePersonal">
-                    <h5><span class="material-icons-round me-2">person</span> Personal Details</h5>
+                <div class="preview-header" data-bs-toggle="collapse" data-bs-target="#{{ section.id }}">
+                    <h5><span class="material-icons-round me-2">{{ section.icon }}</span> {{ section.title }}</h5>
                     <span class="material-icons-round">expand_more</span>
                 </div>
-                <div id="collapsePersonal" class="collapse show">
+                <div id="{{ section.id }}" class="collapse show">
                     <div class="preview-body"><div class="form-grid">
-                            <div class="data-row"><div class="data-label">Full Name</div><div class="data-value">{{ data.full_name }}</div></div>
-                            <div class="data-row"><div class="data-label">Father's Name</div><div class="data-value">{{ data.father_name }}</div></div>
-                            <div class="data-row"><div class="data-label">Mother's Name</div><div class="data-value">{{ data.mother_name|default:"-" }}</div></div>
-                            
-                            <div class="data-row"><div class="data-label">Date of Birth</div><div class="data-value">{{ data.dob }}</div></div>
-                            <div class="data-row"><div class="data-label">Gender</div><div class="data-value">{{ data.gender }}</div></div>
-                            <div class="data-row"><div class="data-label">Ex-Serviceman</div><div class="data-value">{{ display_data.ex_serviceman }}</div></div>
-                            <div class="data-row"><div class="data-label">Occupation</div><div class="data-value">{{ display_data.occupation }}</div></div>
-                            <div class="data-row"><div class="data-label">Religion</div><div class="data-value">{{ display_data.religion }}</div></div>
-                            <div class="data-row"><div class="data-label">Community</div><div class="data-value">{{ display_data.community }}</div></div>
-                            <div class="data-row"><div class="data-label">Marital Status</div><div class="data-value">{{ display_data.marital_status }}</div></div>
+                            {% for row in section.rows %}
+                            <div class="{% if row.full_width %}col-12 {% endif %}data-row"><div class="data-label">{{ row.label }}</div><div class="data-value">{{ row.value }}</div></div>
+                            {% endfor %}
                         </div>
                     </div>
                 </div>
             </div>
+            {% endfor %}
 
-            <!-- Section 2: Contact Details -->
-            <div class="preview-card">
-                <div class="preview-header" data-bs-toggle="collapse" data-bs-target="#collapseContact">
-                    <h5><span class="material-icons-round me-2">contact_mail</span> Contact Details</h5>
-                    <span class="material-icons-round">expand_more</span>
-                </div>
-                <div id="collapseContact" class="collapse show">
-                    <div class="preview-body"><div class="form-grid">
-                            <div class="data-row"><div class="data-label">Mobile Number</div><div class="data-value">{{ data.mobile_number }}</div></div>
-                            <div class="data-row"><div class="data-label">Aadhaar Number</div><div class="data-value">{{ masked_aadhaar }}</div></div>
-                            <div class="data-row"><div class="data-label">Alternate Phone Number</div><div class="data-value">{{ data.alternative_mobile|default:"-" }}</div></div>
-                            <div class="data-row"><div class="data-label">Email Address</div><div class="data-value">{{ data.email }}</div></div>
-                            
-                            <div class="col-12 data-row"><div class="data-label">Complete Address</div><div class="data-value">{{ data.communication_address|default:"-" }}</div></div>
-                            
-                            <div class="data-row"><div class="data-label">State</div><div class="data-value">{{ display_data.state }}</div></div>
-                            <div class="data-row"><div class="data-label">District</div><div class="data-value">{{ display_data.district }}</div></div>
-                            <div class="data-row"><div class="data-label">Pincode</div><div class="data-value">{{ data.pincode }}</div></div>
-                            <div class="data-row"><div class="data-label">Area / Village Name</div><div class="data-value">{{ display_data.area_village_name }}</div></div>
-                            <div class="data-row"><div class="data-label">Occupation</div><div class="data-value">{{ display_data.occupation }}</div></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Section 3: Educational Details -->
-            <div class="preview-card">
-                <div class="preview-header" data-bs-toggle="collapse" data-bs-target="#collapseEdu">
-                    <h5><span class="material-icons-round me-2">school</span> Educational Details</h5>
-                    <span class="material-icons-round">expand_more</span>
-                </div>
-                <div id="collapseEdu" class="collapse show">
-                    <div class="preview-body"><div class="form-grid">
-                            <div class="data-row"><div class="data-label">Institution</div><div class="data-value">{{ data.institution|default:"-" }}</div></div>
-                            <div class="data-row"><div class="data-label">Applying Qualification</div><div class="data-value">{{ display_data.applying_qualification }}</div></div>
-                            <div class="data-row"><div class="data-label">Name of the program opting</div><div class="data-value">{{ display_data.program_opting }}</div></div>
-                            <div class="data-row"><div class="data-label">Stream of Qualification</div><div class="data-value">{{ display_data.qualification }}</div></div>
-                            <div class="data-row"><div class="data-label">Mode of Qualification</div><div class="data-value">{{ display_data.mode_of_qualification }}</div></div>
-                            <div class="data-row"><div class="data-label">Completion Status</div><div class="data-value">{{ display_data.completion_status }}</div></div>
-                            <div class="data-row"><div class="data-label">{{ display_data.year_of_passing_label|default:"Year of Passing" }}</div><div class="data-value">{{ data.year_of_passing|default:"-" }}</div></div>
-                            <div class="data-row"><div class="data-label">Percentage</div><div class="data-value">{{ data.percentage|default:"-" }}</div></div>
-                            
-                            <div class="data-row"><div class="data-label">Training Partner/ATC</div><div class="data-value">{{ display_data.training_partner }}</div></div>
-                            <div class="data-row"><div class="data-label">Batch Code</div><div class="data-value">{{ data.batch_code|default:"-" }}</div></div>
-                            
-                            <div class="data-row"><div class="data-label">Hall Ticket Number</div><div class="data-value">{{ data.hall_ticket_number|default:"-" }}</div></div>
-                            <div class="data-row"><div class="data-label">Registration Number</div><div class="data-value">{{ data.registration_number|default:"-" }}</div></div>
-                            <div class="data-row"><div class="data-label">NIELIT Registration Number</div><div class="data-value">{{ data.nielit_registration_number|default:"Not Provided" }}</div></div>
-                            <div class="data-row"><div class="data-label">ABC ID (Apaar ID)</div><div class="data-value">{{ data.abc_id|default:"-" }}</div></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Section 4: Identification Details -->
-            <div class="preview-card">
-                <div class="preview-header" data-bs-toggle="collapse" data-bs-target="#collapseId">
-                    <h5><span class="material-icons-round me-2">badge</span> Identification</h5>
-                    <span class="material-icons-round">expand_more</span>
-                </div>
-                <div id="collapseId" class="collapse show">
-                    <div class="preview-body"><div class="form-grid">
-                            <div class="data-row"><div class="data-label">Aadhaar Number</div><div class="data-value">{{ masked_aadhaar }}</div></div>
-                            <div class="data-row"><div class="data-label">Distinguishing Mark</div><div class="data-value">{{ data.distinguishing_mark|default:"-" }}</div></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {% if parent_consent_required %}
-            <div class="preview-card">
-                <div class="preview-header" data-bs-toggle="collapse" data-bs-target="#collapseConsentVerification">
-                    <h5><span class="material-icons-round me-2">verified_user</span> Parent / Guardian Consent &amp; Identity Verification</h5>
-                    <span class="material-icons-round">expand_more</span>
-                </div>
-                <div id="collapseConsentVerification" class="collapse show">
-                    <div class="preview-body"><div class="form-grid">
-                            <div class="data-row"><div class="data-label">Consent Relation</div><div class="data-value">{{ data.parent_consent_relation|default:"-" }}</div></div>
-                            <div class="data-row"><div class="data-label">Consent Provider Name</div><div class="data-value">{{ data.parent_consent_provider_name|default:"-" }}</div></div>
-                            <div class="data-row"><div class="data-label">Authentication Mode</div><div class="data-value">{{ data.parent_consent_auth_mode|default:"-" }}</div></div>
-                            <div class="data-row"><div class="data-label">Authentication ID</div><div class="data-value">{{ data.parent_consent_auth_id_masked|default:"-" }}</div></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
-
-            <!-- Section 5: Documents Preview -->
+            <!-- Uploaded Documents -->
             <div class="preview-card">
                 <div class="preview-header" data-bs-toggle="collapse" data-bs-target="#collapseDocs">
                     <h5><span class="material-icons-round me-2">upload_file</span> Uploaded Documents</h5>
@@ -238,26 +144,33 @@
                 <div id="collapseDocs" class="collapse show">
                     <div class="preview-body">
                         <div class="row g-4">
-                            {% for doc in document_sections %}
-                            <div class="col-md-3 col-sm-6">
+                            {% for doc in preview_documents %}
+                            <div class="col-md-4 col-sm-6">
                                 <div class="data-label mb-2 text-center">{{ doc.label }}</div>
                                 <div class="doc-preview">
-                                    {% if doc.uploaded %}
-                                        {% if doc.is_pdf %}
-                                            <span class="material-icons-round">picture_as_pdf</span>
-                                        {% else %}
-                                            <img src="{{ doc.file_url }}" alt="{{ doc.label }}">
-                                        {% endif %}
-                                        <div class="small text-muted mt-2 fw-bold">{{ doc.filename }}</div>
-                                        <div class="text-success fw-bold mt-1">&#10003; Already uploaded</div>
-                                        <a href="{{ doc.file_url }}" target="_blank" rel="noopener"
-                                           class="btn btn-sm btn-outline-primary mt-2">Preview</a>
+                                    {% if doc.is_image %}
+                                        <a href="{{ doc.url }}" target="_blank" rel="noopener" title="Open Full Size">
+                                            <img src="{{ doc.url }}" alt="{{ doc.label }}" style="object-fit: contain;">
+                                        </a>
+                                        <div class="small text-muted mt-2 fw-bold">{{ doc.name }}</div>
+                                        <a href="{{ doc.url }}" target="_blank" rel="noopener"
+                                           class="btn btn-sm btn-outline-primary mt-2">Open Full Size</a>
+                                    {% elif doc.is_pdf %}
+                                        <iframe src="{{ doc.url }}" title="{{ doc.label }}"
+                                            style="width: 100%; height: 180px; border: 1px solid #dee2e6; border-radius: 8px;"></iframe>
+                                        <div class="small text-muted mt-2 fw-bold">{{ doc.name }}</div>
+                                        <a href="{{ doc.url }}" target="_blank" rel="noopener"
+                                           class="btn btn-sm btn-outline-primary mt-2">Open PDF</a>
                                     {% else %}
-                                        <span class="material-icons-round text-muted">insert_drive_file</span>
-                                        <div class="text-muted mt-1">No file uploaded</div>
+                                        <span class="material-icons-round text-primary">insert_drive_file</span>
+                                        <div class="small text-muted mt-2 fw-bold">{{ doc.name }}</div>
+                                        <a href="{{ doc.url }}" target="_blank" rel="noopener"
+                                           class="btn btn-sm btn-outline-primary mt-2">View / Download</a>
                                     {% endif %}
                                 </div>
                             </div>
+                            {% empty %}
+                            <div class="col-12 text-center text-muted py-3">No documents uploaded yet.</div>
                             {% endfor %}
                         </div>
                     </div>
