@@ -1983,7 +1983,7 @@
 
                             <div class="educational-document-list">
 
-                                <div class="educational-document-item">
+                                <div class="educational-document-item" id="doc-item-10th-certificate" style="display: none;">
 
                                     <span class="document-number">
                                         01
@@ -3437,9 +3437,37 @@
             updateYearOfPassingField();
         }
 
-        if (programSelect) {
-            programSelect.addEventListener('change', updateYearOfPassingField);
+        function updateOtherDocumentsChecklist() {
+            const tenthItem = document.getElementById('doc-item-10th-certificate');
+            if (!tenthItem) return;
+            const progOpt = programSelect && programSelect.selectedIndex >= 0
+                ? programSelect.options[programSelect.selectedIndex]
+                : null;
+            const progName = (progOpt && progOpt.value ? progOpt.text : '').trim().toLowerCase().replace(/\s+/g, ' ');
+            const isEmbeddedSoc = progName.includes('embedded & soc designer') || progName.includes('embedded and soc designer');
+            tenthItem.style.display = isEmbeddedSoc ? '' : 'none';
+
+            const list = tenthItem.closest('.educational-document-list');
+            if (list) {
+                let idx = 1;
+                list.querySelectorAll('.educational-document-item').forEach(function (item) {
+                    if (item.style.display === 'none') return;
+                    const numEl = item.querySelector('.document-number');
+                    if (numEl) {
+                        numEl.textContent = String(idx).padStart(2, '0');
+                    }
+                    idx += 1;
+                });
+            }
         }
+
+        if (programSelect) {
+            programSelect.addEventListener('change', function () {
+                updateYearOfPassingField();
+                updateOtherDocumentsChecklist();
+            });
+        }
+        updateOtherDocumentsChecklist();
 
         // Completion status toggle
         if (completionStatus) {
