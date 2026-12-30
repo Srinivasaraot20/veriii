@@ -3324,7 +3324,7 @@
                 }
                 if (isUgCompleted) {
                     return {
-                        label: 'Previous Academic Year Passing Year',
+                        label: 'Academic Year Passing Year',
                         helper: 'For Embedded & SoC Designer, enter the passing year of your previous completed academic year in B.Tech / applicable UG qualification (not 12th or Diploma).',
                         minYear: 1950,
                         maxYear: currentYear,
@@ -3333,7 +3333,7 @@
                 }
                 const mismatch = Boolean(applyQual);
                 return {
-                    label: 'Previous Academic Year Passing Year',
+                    label: 'Academic Year Passing Year',
                     helper: mismatch
                         ? 'For Embedded & SoC Designer, enter your previous completed academic year passing year in B.Tech / applicable UG qualification (not 12th or Diploma). Please verify your Applying Qualification.'
                         : 'For Embedded & SoC Designer, enter the passing year of your previous completed academic year in your B.Tech / applicable UG qualification.',
@@ -3459,22 +3459,23 @@
             completionStatus.dispatchEvent(new Event('change'));
         }
 
-        // Batch code fetcher
+        // Batch code fetcher (only runs when batch_code field is rendered)
         tpSelect.on('change', function (value) {
+            const batchCodeInput = document.getElementById('batch_code');
+            const batchFeedback = document.getElementById('batch_code_feedback');
+            if (!batchCodeInput) return;
             fetch(`/api/get-batch-code/?training_partner_id=${value}`)
                 .then(res => res.json())
                 .then(data => {
-                    const batchCodeInput = document.getElementById('batch_code');
-                    const batchFeedback = document.getElementById('batch_code_feedback');
                     if (data.success) {
                         batchCodeInput.value = data.batch_code;
                         batchCodeInput.classList.remove('is-invalid');
-                        batchFeedback.style.display = 'none';
+                        if (batchFeedback) batchFeedback.style.display = 'none';
                         batchCodeInput.dispatchEvent(new Event('change'));
                     } else {
                         batchCodeInput.value = '';
                         batchCodeInput.classList.add('is-invalid');
-                        batchFeedback.style.display = 'block';
+                        if (batchFeedback) batchFeedback.style.display = 'block';
                     }
                 });
         });

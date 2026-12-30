@@ -1142,7 +1142,7 @@ class ProgramYearOfPassingTests(TestCase):
         # Embedded & SoC Designer - 12th applying qual flags mismatch gracefully
         r5 = get_year_of_passing_rule('Embedded & SoC Designer', '12th or equivalent', 'Completed', '12th MPC', today=today)
         self.assertTrue(r5['qualification_mismatch'])
-        self.assertEqual(r5['label'], 'Previous Academic Year Passing Year')
+        self.assertEqual(r5['label'], 'Academic Year Passing Year')
 
         # Other program keeps default behavior
         r6 = get_year_of_passing_rule('Cloud Computing Associate', '12th or equivalent', 'Ongoing', '12th MPC', today=today)
@@ -1327,6 +1327,98 @@ class ProgramYearOfPassingTests(TestCase):
         # Submitted application remains intact and unchanged in DB
         legacy_app.refresh_from_db()
         self.assertEqual(legacy_app.year_of_passing, self.current_year + 2)
+
+    def test_preview_displays_complete_aadhaar_and_auth_id_with_ownership_check(self):
+        from registrations.models import StudentApplication
+
+        minor_payload = self._base_payload(
+            self.prog_embedded,
+            'Pursing 3rd yr of UG in CS/IT /ECE/EE/allied branches',
+            self.qual_btech,
+            'Ongoing',
+            self.current_year - 1,
+            dob=f'{self.current_year - 17}-05-10',
+            mobile_number='9876501234',
+            email='minor.preview@example.com',
+            aadhaar_number='234567890456',
+            parent_consent_relation='Father',
+            parent_consent_provider_name='Suresh Kumar',
+            parent_consent_auth_mode='PAN Card',
+            parent_consent_auth_id='ABCDE6571J',
+        )
+        minor_payload.update(self._mandatory_files())
+
+        resp = self.client.post(
+            reverse('submit_application'),
+            data=minor_payload,
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        data = resp.json()
+        self.assertTrue(data['success'], msg=data)
+        app_id = self.client.session['draft_app_id']
+
+        # Owner session sees complete Aadhaar (in both sections) and complete Authentication ID
+        preview_resp = self.client.get(reverse('registration_preview', args=[app_id]))
+        self.assertEqual(preview_resp.status_code, 200)
+        html = preview_resp.content.decode('utf-8')
+        self.assertEqual(html.count('<div class="data-label">Aadhaar Number</div><div class="data-value">234567890456</div>'), 2)
+        self.assertIn('<div class="data-label">Authentication ID</div><div class="data-value">ABCDE6571J</div>', html)
+        self.assertNotIn('********0456', html)
+        self.assertNotIn('******571J', html)
+        self.assertIn(f'edit=1&app_id={app_id}', html)
+
+        # Other sessions are still blocked from viewing this application
+        other_client = self.client_class()
+        blocked_resp = other_client.get(reverse('registration_preview', args=[app_id]))
+        self.assertEqual(blocked_resp.status_code, 302)
+
+        # Existing masking helpers/properties remain untouched for other pages
+        app = StudentApplication.objects.get(id=app_id)
+        self.assertEqual(app.masked_parent_consent_auth_id, '******571J')
+        find_resp = other_client.get(reverse('find_registration'), {
+            'search_by': 'aadhaar',
+            'search_value': '234567890456',
+        })
+        self.assertEqual(find_resp.json()['details']['identifier_masked'], '********0456')
+
+    def test_batch_code_hidden_from_preview_and_existing_value_preserved_on_submit(self):
+        from registrations.models import StudentApplication
+
+        # Seed a draft with an existing admin-assigned batch_code
+        payload = self._base_payload(
+            self.prog_embedded,
+            'Pursing 3rd yr of UG in CS/IT /ECE/EE/allied branches',
+            self.qual_btech,
+            'Ongoing',
+            self.current_year - 1,
+            mobile_number='9876505678',
+            email='batch.preserve@example.com',
+            aadhaar_number='345678901567',
+        )
+        payload.update(self._mandatory_files())
+        resp = self.client.post(
+            reverse('submit_application'),
+            data=payload,
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertTrue(resp.json()['success'], msg=resp.json())
+        app_id = self.client.session['draft_app_id']
+        StudentApplication.objects.filter(id=app_id).update(batch_code='BATCH-KEEP-99')
+
+        # Preview must not display Batch Code
+        preview_resp = self.client.get(reverse('registration_preview', args=[app_id]))
+        self.assertEqual(preview_resp.status_code, 200)
+        self.assertNotIn('Batch Code', preview_resp.content.decode('utf-8'))
+        self.assertNotIn('BATCH-KEEP-99', preview_resp.content.decode('utf-8'))
+
+        # Final submit without batch_code in payload preserves existing DB value
+        final_resp = self.client.post(reverse('final_submit'))
+        self.assertEqual(final_resp.status_code, 302)
+        app = StudentApplication.objects.get(id=app_id)
+        self.assertTrue(app.is_submitted)
+        self.assertEqual(app.batch_code, 'BATCH-KEEP-99')
+
+
 
 
 

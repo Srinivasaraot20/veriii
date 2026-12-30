@@ -178,7 +178,7 @@ def get_year_of_passing_rule(
         if is_ug_completed:
             return {
                 'program_kind': kind,
-                'label': 'Previous Academic Year Passing Year',
+                'label': 'Academic Year Passing Year',
                 'helper': (
                     'For Embedded & SoC Designer, enter the passing year of your previous '
                     'completed academic year in B.Tech / applicable UG qualification '
@@ -206,7 +206,7 @@ def get_year_of_passing_rule(
         )
         return {
             'program_kind': kind,
-            'label': 'Previous Academic Year Passing Year',
+            'label': 'Academic Year Passing Year',
             'helper': helper,
             'min_year': 1950,
             'max_year': current_year,
