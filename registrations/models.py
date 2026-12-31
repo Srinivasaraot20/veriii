@@ -122,6 +122,7 @@ class StudentApplication(models.Model):
     
     # Tracking
     submission_date = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
     last_updated = models.DateTimeField(auto_now=True)
     ip_address = models.GenericIPAddressField(blank=True, null=True)
     browser_info = models.TextField(blank=True, null=True)
@@ -269,4 +270,91 @@ class DocumentVerification(models.Model):
 
     def __str__(self):
         return f"{self.application_id} - {self.document_label} ({self.status})"
+
+
+class DocumentCorrectionRequest(models.Model):
+    STATUS_CHOICES = [
+        ('reupload_requested', 'Re-upload Requested'),
+        ('pending_reupload', 'Pending Re-upload'),
+        ('submitted_for_review', 'Submitted for Review'),
+        ('verified', 'Verified'),
+        ('rejected', 'Rejected'),
+        ('resolved', 'Resolved'),
+    ]
+
+    application = models.ForeignKey(
+        StudentApplication,
+        on_delete=models.CASCADE,
+        related_name='correction_requests',
+    )
+    document_type = models.CharField(max_length=60)
+    document_label = models.CharField(max_length=120)
+    reason = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='pending_reupload')
+    access_token = models.CharField(max_length=128, unique=True, db_index=True)
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    requested_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='corrections_requested',
+    )
+    requested_by_role = models.CharField(max_length=40, default='admin')
+    institution = models.ForeignKey(
+        'masterdata.EducationalInstitution',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='correction_requests',
+    )
+    previous_document_path = models.CharField(max_length=500, blank=True, default='')
+    replacement_file = models.FileField(upload_to='document_corrections/', null=True, blank=True)
+    replacement_uploaded_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='corrections_reviewed',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewer_remarks = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f"Correction #{self.id} - App {self.application_id} - {self.document_label} ({self.status})"
+
+
+class CorrectionNotificationLog(models.Model):
+    STATUS_CHOICES = [
+        ('sent', 'Sent'),
+        ('failed', 'Failed'),
+    ]
+
+    correction_request = models.ForeignKey(
+        DocumentCorrectionRequest,
+        on_delete=models.CASCADE,
+        related_name='notifications',
+    )
+    recipient_email = models.EmailField()
+    sent_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES)
+    error_message = models.TextField(blank=True, default='')
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-sent_at', '-id']
+
+    def __str__(self):
+        return f"Email {self.status} to {self.recipient_email} for Correction #{self.correction_request_id}"
 

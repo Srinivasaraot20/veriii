@@ -1737,6 +1737,7 @@ def final_submit(request):
             app.storage_folder = storage_folder_name
             status, _ = ApplicationStatus.objects.get_or_create(code='SUBMITTED', defaults={'name': 'Submitted'})
             app.status = status
+            app.submitted_at = timezone.now()
             app.ip_address = request.META.get('REMOTE_ADDR')
             app.save()
             

@@ -2,6 +2,8 @@ from django.urls import path
 from . import views
 from . import form_builder_views
 from . import verify_details_views
+from . import institution_views
+from . import correction_views
 
 urlpatterns = [
     path('', views.dashboard_home, name='dashboard_home'),
@@ -24,6 +26,7 @@ urlpatterns = [
     
     # Placeholder URLs for Sidebar
     path('applications/', views.application_list, name='application_list'),
+    path('applications/<int:application_id>/edit/', views.application_edit, name='application_edit'),
     path('applications/new/', views.application_new, name='application_new'),
     path('applications/pending/', views.application_pending, name='application_pending'),
     path('students/', views.student_directory, name='student_directory'),
@@ -53,6 +56,11 @@ urlpatterns = [
     path('verify-details/<int:application_id>/', verify_details_views.verify_details_student, name='verify_details_student'),
     path('verify-details/<int:application_id>/save-doc/', verify_details_views.save_single_document, name='save_single_document'),
     path('verify-details/<int:application_id>/save-all/', verify_details_views.save_all_documents, name='save_all_documents'),
+    path('corrections/', correction_views.correction_dashboard, name='correction_dashboard'),
+    path('corrections/request/<int:application_id>/', correction_views.request_document_reupload, name='request_document_reupload'),
+    path('corrections/<int:correction_id>/retry-email/', correction_views.retry_correction_email, name='retry_correction_email'),
+    path('corrections/<int:correction_id>/review/', correction_views.review_correction_request, name='review_correction_request'),
+    path('corrections/<int:application_id>/upload-on-behalf/', correction_views.upload_on_behalf, name='upload_on_behalf'),
     path('reports/', views.reports_dashboard, name='reports_dashboard'),
     path('reports/daily/', views.report_daily, name='report_daily'),
     path('reports/daily/export/', views.report_daily_export, name='report_daily_export'),
@@ -64,6 +72,15 @@ urlpatterns = [
     path('exports/generate/', views.export_center_generate, name='export_center_generate'),
     path('exports/download/<int:job_id>/', views.export_center_download, name='export_center_download'),
     path('master-data/', views.master_data, name='master_data'),
+    path('institutions/', institution_views.institution_list, name='institution_list'),
+    path('institutions/add/', institution_views.institution_create, name='institution_create'),
+    path('institutions/<int:pk>/', institution_views.institution_detail, name='institution_detail'),
+    path('institutions/<int:pk>/edit/', institution_views.institution_edit, name='institution_edit'),
+    path('institutions/<int:pk>/toggle-status/', institution_views.institution_toggle_status, name='institution_toggle_status'),
+    path('institutions/bulk-template/', institution_views.institution_bulk_template, name='institution_bulk_template'),
+    path('institutions/bulk-upload/', institution_views.institution_bulk_upload, name='institution_bulk_upload'),
+    path('institutions/bulk-confirm/', institution_views.institution_bulk_confirm, name='institution_bulk_confirm'),
+    path('institutions/bulk-error-report/', institution_views.institution_bulk_error_report, name='institution_bulk_error_report'),
     path('settings/', views.settings_dashboard, name='settings_dashboard'),
     path('backup/', views.backup_center, name='backup_center'),
     path('backup/create/', views.backup_create, name='backup_create'),

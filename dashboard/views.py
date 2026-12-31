@@ -135,6 +135,47 @@ def _filtered_applications(request, base=None):
     year = request.GET.get('year_of_passing')
     if year:
         qs = qs.filter(year_of_passing=year)
+
+    # More Filters: Institution, Education Level, Stream, Year of Study, Age Group, Batch Code, Completion Status
+    institution = request.GET.get('institution', '').strip()
+    if institution:
+        qs = qs.filter(institution__iexact=institution)
+
+    education_level = request.GET.get('education_level', '').strip()
+    if education_level:
+        qs = qs.filter(education_level=education_level)
+
+    stream = request.GET.get('stream', '').strip()
+    if stream:
+        qs = qs.filter(education_branch=stream)
+
+    year_of_study = request.GET.get('year_of_study', '').strip()
+    if year_of_study and year_of_study.isdigit():
+        qs = qs.filter(year_of_study=int(year_of_study))
+
+    age_group = request.GET.get('age_group', '').strip()
+    if age_group in ('below_18', '18_and_above'):
+        today_dob = timezone.localdate()
+        try:
+            cutoff_18 = today_dob.replace(year=today_dob.year - 18)
+        except ValueError:
+            cutoff_18 = today_dob.replace(year=today_dob.year - 18, day=28)
+        if age_group == 'below_18':
+            qs = qs.filter(dob__gt=cutoff_18)
+        else:
+            qs = qs.filter(dob__lte=cutoff_18)
+
+    batch_code = request.GET.get('batch_code', '').strip()
+    if batch_code == '__unassigned__':
+        qs = qs.filter(Q(batch_code__isnull=True) | Q(batch_code=''))
+    elif batch_code:
+        qs = qs.filter(batch_code=batch_code)
+
+    completion_status = request.GET.get('completion_status', '').strip()
+    if completion_status == 'Pursuing':
+        qs = qs.filter(Q(completion_status='Ongoing') | Q(completion_status='Pursuing'))
+    elif completion_status:
+        qs = qs.filter(completion_status=completion_status)
     
     # Submission date: quick range OR custom from/to. Custom wins.
     today = timezone.localdate()
@@ -213,6 +254,13 @@ def application_list(request):
         'date_from': request.GET.get('date_from', ''),
         'date_to': request.GET.get('date_to', ''),
         'quality': request.GET.get('quality', ''),
+        'institution': request.GET.get('institution', ''),
+        'education_level': request.GET.get('education_level', ''),
+        'stream': request.GET.get('stream', ''),
+        'year_of_study': request.GET.get('year_of_study', ''),
+        'age_group': request.GET.get('age_group', ''),
+        'batch_code': request.GET.get('batch_code', ''),
+        'completion_status': request.GET.get('completion_status', ''),
     }
     query_string = '&'.join(f'{k}={v}' for k, v in preserve.items() if v)
     
@@ -224,6 +272,48 @@ def application_list(request):
         .distinct()
     )
     years = sorted(set(years), reverse=True)
+
+    institutions = sorted(set(
+        StudentApplication.objects.order_by()
+        .exclude(institution__isnull=True)
+        .exclude(institution='')
+        .values_list('institution', flat=True)
+        .distinct()
+    ))
+    education_levels = sorted(set(
+        StudentApplication.objects.order_by()
+        .exclude(education_level__isnull=True)
+        .exclude(education_level='')
+        .values_list('education_level', flat=True)
+        .distinct()
+    ))
+    streams = sorted(set(
+        StudentApplication.objects.order_by()
+        .exclude(education_branch__isnull=True)
+        .exclude(education_branch='')
+        .values_list('education_branch', flat=True)
+        .distinct()
+    ))
+    batch_codes = sorted(set(
+        StudentApplication.objects.order_by()
+        .exclude(batch_code__isnull=True)
+        .exclude(batch_code='')
+        .values_list('batch_code', flat=True)
+        .distinct()
+    ))
+
+    current_institution = request.GET.get('institution', '')
+    current_education_level = request.GET.get('education_level', '')
+    current_stream = request.GET.get('stream', '')
+    current_year_of_study = request.GET.get('year_of_study', '')
+    current_age_group = request.GET.get('age_group', '')
+    current_batch_code = request.GET.get('batch_code', '')
+    current_completion_status = request.GET.get('completion_status', '')
+    has_more_filters = any([
+        current_institution, current_education_level, current_stream,
+        current_year_of_study, current_age_group, current_batch_code,
+        current_completion_status,
+    ])
 
     context = {
         'title': 'All Applications',
@@ -243,6 +333,18 @@ def application_list(request):
         'categories': Community.objects.filter(is_active=True),
         'occupations': Occupation.objects.filter(is_active=True),
         'years': years,
+        'institutions': institutions,
+        'education_levels': education_levels,
+        'streams': streams,
+        'batch_codes': batch_codes,
+        'has_more_filters': has_more_filters,
+        'current_institution': current_institution,
+        'current_education_level': current_education_level,
+        'current_stream': current_stream,
+        'current_year_of_study': current_year_of_study,
+        'current_age_group': current_age_group,
+        'current_batch_code': current_batch_code,
+        'current_completion_status': current_completion_status,
         # Pass current filters to preserve in UI
         'current_search': request.GET.get('search', ''),
         'current_state': request.GET.get('state', ''),
@@ -271,6 +373,30 @@ def application_list(request):
         'current_training_partner_name': _name(TrainingPartner, request.GET.get('training_partner')),
     }
     return render(request, 'dashboard/applications.html', context)
+
+
+@login_required
+@user_passes_test(lambda u: u.is_staff)
+def application_edit(request, application_id):
+    """Admin Dashboard in-place edit view for a StudentApplication."""
+    from django.shortcuts import get_object_or_404
+    from .forms import AdminStudentApplicationForm
+
+    app = get_object_or_404(StudentApplication, id=application_id)
+    if request.method == 'POST':
+        form = AdminStudentApplicationForm(request.POST, instance=app)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Application updated successfully.")
+            return redirect('application_edit', application_id=app.id)
+    else:
+        form = AdminStudentApplicationForm(instance=app)
+
+    return render(request, 'dashboard/edit_application.html', {
+        'title': f'Edit Application - {app.full_name or app.application_number or app.id}',
+        'app': app,
+        'form': form,
+    })
 
 @login_required
 @user_passes_test(lambda u: u.is_staff)
@@ -494,7 +620,15 @@ def application_new(request):
     """
     now = timezone.now()
     since_24h = now - timedelta(hours=24)
-    base = StudentApplication.objects.filter(submission_date__gte=since_24h)
+    try:
+        from zoneinfo import ZoneInfo
+        since_24h_ist = timezone.localtime(since_24h, ZoneInfo('Asia/Kolkata'))
+    except Exception:
+        since_24h_ist = timezone.localtime(since_24h)
+    base = StudentApplication.objects.filter(
+        submitted_at__gte=since_24h,
+        status__code__in=SUBMITTED_STATUS_CODES,
+    )
 
     # ---- Summary ----
     total_new = base.count()
@@ -511,14 +645,10 @@ def application_new(request):
             Q(email__icontains=search_query)
         )
 
-    # ---- Application Status (Submitted / Draft only, no Approve/Reject) ----
-    # Same two UI-level buckets as the Applications page. The underlying
-    # database statuses are never modified.
-    app_status = request.GET.get('application_status')
-    if app_status == 'draft':
-        base = base.filter(status__code='INCOMPLETE')
-    elif app_status == 'submitted':
-        base = base.filter(status__code__in=SUBMITTED_STATUS_CODES)
+    # ---- Verification Status ----
+    verification_status_id = request.GET.get('verification_status')
+    if verification_status_id:
+        base = base.filter(verification_status_id=verification_status_id)
 
     # ---- Program / Qualification / Partner / Gender ----
     program_id = request.GET.get('program')
@@ -537,22 +667,44 @@ def application_new(request):
     # ---- Sorting (default: newest first) ----
     sort = request.GET.get('sort', 'newest')
     sort_map = {
-        'newest': '-submission_date',
-        'oldest': 'submission_date',
+        'newest': '-submitted_at',
+        'oldest': 'submitted_at',
         'name_asc': 'full_name',
         'name_desc': '-full_name',
     }
-    order_by = sort_map.get(sort, '-submission_date')
+    order_by = sort_map.get(sort, '-submitted_at')
     applications = base.select_related(
         'program_opting', 'status', 'verification_status', 'state', 'district',
         'qualification', 'training_partner'
     ).prefetch_related('documents').order_by(order_by)
 
+    if request.GET.get('export') == 'csv':
+        import csv
+        from django.http import HttpResponse
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = 'attachment; filename="new_submitted_applications_24h.csv"'
+        writer = csv.writer(response)
+        writer.writerow(['App No', 'Full Name', 'Mobile', 'Email', 'Aadhaar', 'Program', 'Qualification', 'Institution', 'Submission Date', 'Verification Status'])
+        for app in applications:
+            writer.writerow([
+                app.application_number or '',
+                app.full_name or '',
+                app.mobile_number or '',
+                app.email or '',
+                app.aadhaar_number or '',
+                app.program_opting.name if app.program_opting else '',
+                app.qualification.name if app.qualification else '',
+                app.institution or '',
+                timezone.localtime(app.submission_date).strftime('%Y-%m-%d %H:%M:%S') if app.submission_date else '',
+                app.verification_status.name if app.verification_status else '',
+            ])
+        return response
+
     # ---- Result count + pagination ----
     total_count = applications.count()
     filter_params = {
         'search': request.GET.get('search', ''),
-        'application_status': request.GET.get('application_status', ''),
+        'verification_status': request.GET.get('verification_status', ''),
         'program': request.GET.get('program', ''),
         'qualification': request.GET.get('qualification', ''),
         'training_partner': request.GET.get('training_partner', ''),
@@ -573,7 +725,7 @@ def application_new(request):
 
     preserve = {
         'search': request.GET.get('search', ''),
-        'application_status': request.GET.get('application_status', ''),
+        'verification_status': request.GET.get('verification_status', ''),
         'program': request.GET.get('program', ''),
         'qualification': request.GET.get('qualification', ''),
         'training_partner': request.GET.get('training_partner', ''),
@@ -590,16 +742,15 @@ def application_new(request):
         'total_new': total_new,
         'query_string': query_string,
         'since_24h': since_24h,
+        'since_24h_ist': since_24h_ist,
         'programs': Program.objects.filter(is_active=True),
         'qualifications': Qualification.objects.filter(is_active=True),
         'training_partners': TrainingPartner.objects.filter(is_active=True),
         'genders': StudentApplication.GENDER_CHOICES,
-        'statuses': [
-            {'value': 'draft', 'name': 'Draft'},
-            {'value': 'submitted', 'name': 'Submitted'},
-        ],
+        'verification_statuses': VerificationStatus.objects.all(),
         'current_search': request.GET.get('search', ''),
-        'current_application_status': request.GET.get('application_status', ''),
+        'current_verification_status': request.GET.get('verification_status', ''),
+        'current_verification_status_name': _name(VerificationStatus, request.GET.get('verification_status')),
         'current_program': request.GET.get('program', ''),
         'current_qualification': request.GET.get('qualification', ''),
         'current_training_partner': request.GET.get('training_partner', ''),
@@ -723,6 +874,28 @@ def student_directory(request):
         'program_opting', 'status', 'verification_status', 'state', 'district',
         'qualification', 'training_partner'
     ).prefetch_related('documents').order_by(order_by)
+
+    if request.GET.get('export') == 'csv':
+        import csv
+        from django.http import HttpResponse
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = 'attachment; filename="new_submitted_applications_24h.csv"'
+        writer = csv.writer(response)
+        writer.writerow(['App No', 'Full Name', 'Mobile', 'Email', 'Aadhaar', 'Program', 'Qualification', 'Institution', 'Submission Date', 'Verification Status'])
+        for app in applications:
+            writer.writerow([
+                app.application_number or '',
+                app.full_name or '',
+                app.mobile_number or '',
+                app.email or '',
+                app.aadhaar_number or '',
+                app.program_opting.name if app.program_opting else '',
+                app.qualification.name if app.qualification else '',
+                app.institution or '',
+                timezone.localtime(app.submission_date).strftime('%Y-%m-%d %H:%M:%S') if app.submission_date else '',
+                app.verification_status.name if app.verification_status else '',
+            ])
+        return response
 
     # ---- Result count + pagination ----
     total_count = applications.count()
