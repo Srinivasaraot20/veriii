@@ -36,6 +36,50 @@ class SystemSetting(models.Model):
             return default
 
 
+class EmailConfiguration(models.Model):
+    """Singleton SMTP & email toggle configuration managed from Admin Dashboard."""
+
+    PROVIDER_CHOICES = [
+        ('zeptomail', 'Zoho ZeptoMail'),
+        ('zoho', 'Zoho Mail'),
+        ('gmail', 'Gmail (App Password)'),
+        ('custom', 'Custom SMTP'),
+    ]
+
+    is_enabled = models.BooleanField(default=False)
+    provider = models.CharField(max_length=30, choices=PROVIDER_CHOICES, default='zeptomail')
+    smtp_host = models.CharField(max_length=150, default='smtp.zeptomail.in')
+    smtp_port = models.PositiveIntegerField(default=587)
+    use_tls = models.BooleanField(default=True)
+    use_ssl = models.BooleanField(default=False)
+    username = models.CharField(max_length=255, blank=True, default='')
+    password = models.CharField(max_length=500, blank=True, default='')
+    from_email = models.EmailField(default='nielit@cscindia.org.in')
+    from_name = models.CharField(max_length=150, blank=True, default='CSC NIELIT Portal')
+    reply_to_email = models.EmailField(blank=True, default='')
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='email_config_updates',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Email Configuration'
+        verbose_name_plural = 'Email Configuration'
+
+    def __str__(self):
+        state = 'Active' if self.is_enabled else 'Disabled'
+        return f"Email Configuration ({self.get_provider_display()} - {state})"
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
 class PlatformSetting(models.Model):
     """Singleton configuration row that drives branding and core behavior."""
 

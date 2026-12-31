@@ -2432,24 +2432,163 @@ def settings_dashboard(request):
 @login_required
 @user_passes_test(lambda u: u.is_staff)
 def audit_logs(request):
+    import csv
+    from urllib.parse import urlencode
     from dashboard.models import AuditLog
     from django.core.paginator import Paginator as _Paginator
+    from django.http import HttpResponse
 
-    qs = AuditLog.objects.select_related('user').all()
-    search = request.GET.get('q', '').strip()
+    now = timezone.now()
+    today_ist = timezone.localdate()
+    since_24h = now - timedelta(hours=24)
+
+    all_qs = AuditLog.objects.select_related('user').all()
+    today_qs = all_qs.filter(created_at__date=today_ist)
+
+    total_all = all_qs.count()
+    today_count = today_qs.count()
+    last_24h_count = all_qs.filter(created_at__gte=since_24h).count()
+    active_users_today = today_qs.exclude(user__isnull=True).values('user').distinct().count()
+    settings_backup_count = all_qs.filter(
+        action__in=(
+            'SETTINGS_CHANGED',
+            'PLATFORM_SETTINGS_CHANGED',
+            'BACKUP_CREATED',
+            'BACKUP_DOWNLOADED',
+        )
+    ).count()
+
+    distinct_users = sorted(set(
+        all_qs.exclude(user__isnull=True).values_list('user__username', flat=True).distinct()
+    ))
+    distinct_actions = sorted(set(
+        all_qs.exclude(action__isnull=True).exclude(action='').values_list('action', flat=True).distinct()
+    ))
+
+    qs = all_qs
+    search = (request.GET.get('q') or '').strip()
+    user_filter = (request.GET.get('user') or '').strip()
+    action_filter = (request.GET.get('action') or '').strip()
+    date_range = (request.GET.get('date_range') or '').strip()
+    date_from = (request.GET.get('date_from') or '').strip()
+    date_to = (request.GET.get('date_to') or '').strip()
+    sort = (request.GET.get('sort') or 'newest').strip()
+    per_page_raw = (request.GET.get('per_page') or '25').strip()
+    per_page = int(per_page_raw) if per_page_raw in ('25', '50', '100') else 25
+
     if search:
         qs = qs.filter(
             Q(action__icontains=search) |
             Q(detail__icontains=search) |
             Q(user__username__icontains=search)
         )
-    paginator = _Paginator(qs, 25)
+    if user_filter:
+        qs = qs.filter(user__username=user_filter)
+    if action_filter:
+        qs = qs.filter(action=action_filter)
+
+    if date_range == 'today':
+        qs = qs.filter(created_at__date=today_ist)
+    elif date_range == 'last24h':
+        qs = qs.filter(created_at__gte=since_24h)
+    elif date_range == 'last7':
+        qs = qs.filter(created_at__date__gte=today_ist - timedelta(days=6))
+    elif date_range == 'last30':
+        qs = qs.filter(created_at__date__gte=today_ist - timedelta(days=29))
+    elif date_range == 'custom' or date_from or date_to:
+        if date_from:
+            try:
+                d_from = timezone.datetime.strptime(date_from, '%Y-%m-%d').date()
+                qs = qs.filter(created_at__date__gte=d_from)
+            except ValueError:
+                pass
+        if date_to:
+            try:
+                d_to = timezone.datetime.strptime(date_to, '%Y-%m-%d').date()
+                qs = qs.filter(created_at__date__lte=d_to)
+            except ValueError:
+                pass
+
+    qs = qs.order_by('created_at', 'id') if sort == 'oldest' else qs.order_by('-created_at', '-id')
+
+    if request.GET.get('export') == 'csv':
+        response = HttpResponse(content_type='text/csv')
+        date_str = timezone.localtime(now).strftime('%Y-%m-%d')
+        response['Content-Disposition'] = f'attachment; filename="audit_logs_{date_str}.csv"'
+        writer = csv.writer(response)
+        writer.writerow(['ID', 'User', 'Action', 'Detail', 'Application IDs', 'Date/Time (IST)'])
+        for log in qs:
+            dt_ist = timezone.localtime(log.created_at).strftime('%d %b %Y %H:%M:%S IST') if log.created_at else ''
+            writer.writerow([
+                log.id,
+                log.user.username if log.user else 'anonymous',
+                log.action or '',
+                log.detail or '',
+                log.application_ids or '',
+                dt_ist,
+            ])
+        return response
+
+    total_filtered = qs.count()
+    paginator = _Paginator(qs, per_page)
     page_obj = paginator.get_page(request.GET.get('page'))
+
+    def _badge_class(action):
+        act = (action or '').upper()
+        if 'DELETE' in act or 'FAIL' in act or 'ERROR' in act:
+            return 'bg-danger'
+        if 'BACKUP' in act:
+            return 'bg-success'
+        if 'EXPORT' in act:
+            return 'bg-info text-dark'
+        if 'FORM_FIELD' in act:
+            return 'bg-warning text-dark'
+        return 'bg-primary'
+
+    for log in page_obj:
+        log.badge_class = _badge_class(log.action)
+        log.created_at_ist = timezone.localtime(log.created_at).strftime('%d %b %Y %H:%M:%S IST') if log.created_at else '—'
+        parsed_ids = []
+        raw_ids = (log.application_ids or '').strip()
+        if raw_ids and raw_ids != '-':
+            for part in raw_ids.split(','):
+                p = part.strip()
+                if p.isdigit():
+                    parsed_ids.append(int(p))
+        log.parsed_app_ids = parsed_ids
+
+    filter_params = {
+        'q': search,
+        'user': user_filter,
+        'action': action_filter,
+        'date_range': date_range,
+        'date_from': date_from,
+        'date_to': date_to,
+        'sort': sort if sort != 'newest' else '',
+        'per_page': str(per_page) if per_page != 25 else '',
+    }
+    query_string = urlencode({k: v for k, v in filter_params.items() if v})
+
     return render(request, 'dashboard/audit_logs.html', {
         'title': 'Audit Logs',
         'page_obj': page_obj,
         'q': search,
-        'total': qs.count(),
+        'user_filter': user_filter,
+        'action_filter': action_filter,
+        'date_range': date_range,
+        'date_from': date_from,
+        'date_to': date_to,
+        'sort': sort,
+        'per_page': per_page,
+        'query_string': query_string,
+        'distinct_users': distinct_users,
+        'distinct_actions': distinct_actions,
+        'total': total_filtered,
+        'total_all': total_all,
+        'today_count': today_count,
+        'last_24h_count': last_24h_count,
+        'active_users_today': active_users_today,
+        'settings_backup_count': settings_backup_count,
     })
 
 

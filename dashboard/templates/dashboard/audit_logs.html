@@ -4,36 +4,137 @@
 {% block title %}Audit Logs | Dashboard{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-    <h1 class="h2"><span class="material-icons-round align-middle me-2 text-secondary" style="font-size: 1.8rem;">receipt_long</span>Audit Logs</h1>
-    <a href="{% url 'export_center' %}" class="btn btn-sm btn-outline-primary"><span class="material-icons-round align-middle me-1" style="font-size: 1rem;">file_download</span>Export Center</a>
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom gap-2">
+    <h1 class="h2 mb-0"><span class="material-icons-round align-middle me-2 text-secondary" style="font-size: 1.8rem;">receipt_long</span>Audit Logs</h1>
+    <div class="d-flex gap-2">
+        <a href="{% url 'audit_logs' %}?export=csv{% if query_string %}&{{ query_string }}{% endif %}" class="btn btn-sm btn-outline-success">
+            <span class="material-icons-round align-middle me-1" style="font-size: 1rem;">download</span>Export Filtered Logs
+        </a>
+        <a href="{% url 'export_center' %}" class="btn btn-sm btn-outline-primary">
+            <span class="material-icons-round align-middle me-1" style="font-size: 1rem;">file_download</span>Export Center
+        </a>
+    </div>
 </div>
 
+<!-- Summary Stat Cards -->
 <div class="row g-3 mb-4">
-    <div class="col-md-3 col-6">
-        <div class="card shadow-sm">
+    <div class="col-6 col-md">
+        <div class="card shadow-sm h-100 border-0">
             <div class="card-body">
                 <div class="text-muted small text-uppercase fw-bold">Total Entries</div>
-                <div class="fs-3 fw-bold">{{ total }}</div>
+                <div class="fs-3 fw-bold">{{ total_all }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md">
+        <div class="card shadow-sm h-100 border-0">
+            <div class="card-body">
+                <div class="text-muted small text-uppercase fw-bold">Today's Events</div>
+                <div class="fs-3 fw-bold text-primary">{{ today_count }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md">
+        <div class="card shadow-sm h-100 border-0">
+            <div class="card-body">
+                <div class="text-muted small text-uppercase fw-bold">Last 24 Hours</div>
+                <div class="fs-3 fw-bold text-info">{{ last_24h_count }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md">
+        <div class="card shadow-sm h-100 border-0">
+            <div class="card-body">
+                <div class="text-muted small text-uppercase fw-bold">Active Users (Today)</div>
+                <div class="fs-3 fw-bold text-success">{{ active_users_today }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md">
+        <div class="card shadow-sm h-100 border-0">
+            <div class="card-body">
+                <div class="text-muted small text-uppercase fw-bold">Settings / Backup</div>
+                <div class="fs-3 fw-bold text-secondary">{{ settings_backup_count }}</div>
             </div>
         </div>
     </div>
 </div>
 
-<div class="card shadow-sm mb-4">
+<!-- Filters Bar -->
+<div class="card shadow-sm border-0 mb-4">
     <div class="card-body">
-        <form method="GET" class="row g-2 align-items-center">
-            <div class="col-md-6">
-                <input type="text" class="form-control" name="q" value="{{ q }}" placeholder="Search action, detail, or username...">
+        <form method="GET" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold mb-1">Search</label>
+                <input type="text" class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Search action, detail, or username...">
             </div>
-            <div class="col-auto">
-                <button type="submit" class="btn btn-primary"><span class="material-icons-round align-middle me-1" style="font-size: 1rem;">search</span>Search</button>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold mb-1">User</label>
+                <select name="user" class="form-select form-select-sm">
+                    <option value="">All Users</option>
+                    {% for uname in distinct_users %}
+                    <option value="{{ uname }}" {% if user_filter == uname %}selected{% endif %}>{{ uname }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold mb-1">Action Type</label>
+                <select name="action" class="form-select form-select-sm">
+                    <option value="">All Actions</option>
+                    {% for act in distinct_actions %}
+                    <option value="{{ act }}" {% if action_filter == act %}selected{% endif %}>{{ act }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold mb-1">Date Range (IST)</label>
+                <select name="date_range" id="auditDateRange" class="form-select form-select-sm">
+                    <option value="">All Dates</option>
+                    <option value="today" {% if date_range == 'today' %}selected{% endif %}>Today</option>
+                    <option value="last24h" {% if date_range == 'last24h' %}selected{% endif %}>Last 24 Hours</option>
+                    <option value="last7" {% if date_range == 'last7' %}selected{% endif %}>Last 7 Days</option>
+                    <option value="last30" {% if date_range == 'last30' %}selected{% endif %}>Last 30 Days</option>
+                    <option value="custom" {% if date_range == 'custom' or date_from or date_to %}selected{% endif %}>Custom Range</option>
+                </select>
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small fw-semibold mb-1">Sort By</label>
+                <select name="sort" class="form-select form-select-sm">
+                    <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Newest</option>
+                    <option value="oldest" {% if sort == 'oldest' %}selected{% endif %}>Oldest</option>
+                </select>
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small fw-semibold mb-1">Per Page</label>
+                <select name="per_page" class="form-select form-select-sm">
+                    <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+                    <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+                    <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+                </select>
+            </div>
+            <div id="auditCustomDateWrap" class="col-12 row g-2 m-0 px-0 pt-1 {% if date_range != 'custom' and not date_from and not date_to %}d-none{% endif %}">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">From Date (IST)</label>
+                    <input type="date" class="form-control form-control-sm" name="date_from" value="{{ date_from }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">To Date (IST)</label>
+                    <input type="date" class="form-control form-control-sm" name="date_to" value="{{ date_to }}">
+                </div>
+            </div>
+            <div class="col-12 d-flex justify-content-between align-items-center pt-2">
+                <span class="small text-muted">Showing <strong>{{ page_obj|length }}</strong> of <strong>{{ total }}</strong> matching entries</span>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'audit_logs' %}" class="btn btn-outline-secondary btn-sm">Clear / Reset Filters</a>
+                    <button type="submit" class="btn btn-primary btn-sm px-3">Apply Filters</button>
+                </div>
             </div>
         </form>
     </div>
 </div>
 
-<div class="card shadow-sm">
+<!-- Audit Logs Table -->
+<div class="card shadow-sm border-0">
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-striped table-hover align-middle mb-0">
@@ -44,21 +145,44 @@
                         <th>Action</th>
                         <th>Detail</th>
                         <th>Application IDs</th>
-                        <th>Date/Time</th>
+                        <th class="text-nowrap">Date/Time (IST)</th>
+                        <th class="text-end">View</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for log in page_obj %}
                     <tr>
                         <td>{{ log.id }}</td>
-                        <td class="cell-nowrap">{{ log.user.username|default:"anonymous" }}</td>
-                        <td><span class="badge bg-primary">{{ log.action }}</span></td>
+                        <td class="text-nowrap fw-semibold">{{ log.user.username|default:"anonymous" }}</td>
+                        <td><span class="badge {{ log.badge_class }}">{{ log.action }}</span></td>
                         <td class="small text-muted">{{ log.detail|truncatechars:80 }}</td>
-                        <td class="small">{{ log.application_ids|default:"-" }}</td>
-                        <td class="cell-nowrap small">{{ log.created_at|date:"d M Y H:i:s" }}</td>
+                        <td class="small">
+                            {% if log.parsed_app_ids %}
+                                {% for app_id in log.parsed_app_ids %}
+                                    <a href="{% url 'verify_details_student' app_id %}" class="badge bg-light text-primary border text-decoration-none">{{ app_id }}</a>
+                                {% endfor %}
+                            {% else %}
+                                {{ log.application_ids|default:"—" }}
+                            {% endif %}
+                        </td>
+                        <td class="text-nowrap small">{{ log.created_at_ist }}</td>
+                        <td class="text-end">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary js-view-audit"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#auditDetailModal"
+                                    data-id="{{ log.id }}"
+                                    data-user="{{ log.user.username|default:'anonymous' }}"
+                                    data-action="{{ log.action }}"
+                                    data-detail="{{ log.detail|default:'—' }}"
+                                    data-appids="{{ log.application_ids|default:'—' }}"
+                                    data-time="{{ log.created_at_ist }}">
+                                View
+                            </button>
+                        </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="6" class="text-center py-5 text-muted">No audit log entries found.</td></tr>
+                    <tr><td colspan="7" class="text-center py-5 text-muted">No audit log entries found.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -66,21 +190,73 @@
     </div>
 </div>
 
+<!-- Pagination -->
 {% if page_obj.has_other_pages %}
 <nav class="mt-3" aria-label="Audit log pagination">
     <ul class="pagination justify-content-center">
         {% if page_obj.has_previous %}
-        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if q %}&q={{ q }}{% endif %}">Previous</a></li>
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if query_string %}&{{ query_string }}{% endif %}">Previous</a></li>
         {% else %}
         <li class="page-item disabled"><span class="page-link">Previous</span></li>
         {% endif %}
         <li class="page-item active"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
         {% if page_obj.has_next %}
-        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if q %}&q={{ q }}{% endif %}">Next</a></li>
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if query_string %}&{{ query_string }}{% endif %}">Next</a></li>
         {% else %}
         <li class="page-item disabled"><span class="page-link">Next</span></li>
         {% endif %}
     </ul>
 </nav>
 {% endif %}
+
+<!-- Full Detail Modal -->
+<div class="modal fade" id="auditDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Audit Log Entry #<span id="modalAuditId"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-3 text-muted small text-uppercase">User</dt>
+                    <dd class="col-sm-9 fw-semibold" id="modalAuditUser"></dd>
+                    <dt class="col-sm-3 text-muted small text-uppercase">Action</dt>
+                    <dd class="col-sm-9"><span class="badge bg-primary" id="modalAuditAction"></span></dd>
+                    <dt class="col-sm-3 text-muted small text-uppercase">Application IDs</dt>
+                    <dd class="col-sm-9" id="modalAuditAppIds"></dd>
+                    <dt class="col-sm-3 text-muted small text-uppercase">Date/Time (IST)</dt>
+                    <dd class="col-sm-9" id="modalAuditTime"></dd>
+                    <dt class="col-sm-3 text-muted small text-uppercase">Full Detail</dt>
+                    <dd class="col-sm-9"><div class="p-3 bg-light rounded border small" style="white-space: pre-wrap; word-break: break-word;" id="modalAuditDetail"></div></dd>
+                </dl>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var sel = document.getElementById('auditDateRange');
+    var wrap = document.getElementById('auditCustomDateWrap');
+    if (sel && wrap) {
+        sel.addEventListener('change', function() {
+            wrap.classList.toggle('d-none', sel.value !== 'custom');
+        });
+    }
+    document.querySelectorAll('.js-view-audit').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            document.getElementById('modalAuditId').textContent = btn.dataset.id || '';
+            document.getElementById('modalAuditUser').textContent = btn.dataset.user || '';
+            document.getElementById('modalAuditAction').textContent = btn.dataset.action || '';
+            document.getElementById('modalAuditAppIds').textContent = btn.dataset.appids || '—';
+            document.getElementById('modalAuditTime').textContent = btn.dataset.time || '';
+            document.getElementById('modalAuditDetail').textContent = btn.dataset.detail || '—';
+        });
+    });
+});
+</script>
 {% endblock %}

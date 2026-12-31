@@ -51,6 +51,7 @@
             <div class="collapse {% if request.resolver_match.url_name == 'verify_details_list' or request.resolver_match.url_name == 'verify_details_student' or request.resolver_match.url_name == 'verification_desk' %}show{% endif %} ms-4 ps-2 border-start border-2 mt-1" id="docsCollapse">
                 <ul class="nav flex-column">
                     <li><a class="nav-link py-1 small {% if request.resolver_match.url_name == 'verify_details_list' or request.resolver_match.url_name == 'verify_details_student' %}active text-primary fw-bold{% else %}text-muted{% endif %}" href="{% url 'verify_details_list' %}">Verifying Details</a></li>
+                    <li><a class="nav-link py-1 small {% if request.resolver_match.url_name == 'correction_dashboard' %}active text-primary fw-bold{% else %}text-muted{% endif %}" href="{% url 'correction_dashboard' %}">Document Corrections</a></li>
                     <li><a class="nav-link py-1 text-muted small" href="{% url 'verification_desk' %}">Aadhaar Queue</a></li>
                     <li><a class="nav-link py-1 text-muted small" href="{% url 'verification_desk' %}">Community Certs</a></li>
                     <li><a class="nav-link py-1 text-muted small" href="{% url 'verification_desk' %}">Biometrics (Photo/Thumb)</a></li>
@@ -82,6 +83,12 @@
                 <span class="material-icons-round me-3 text-secondary">file_download</span> Export Center
             </a>
         </li>
+        <!-- Institution Management -->
+        <li class="nav-item mb-1">
+            <a class="nav-link rounded-3 d-flex align-items-center {% if request.resolver_match.url_name == 'institution_list' or request.resolver_match.url_name == 'institution_create' or request.resolver_match.url_name == 'institution_edit' or request.resolver_match.url_name == 'institution_detail' or request.resolver_match.url_name == 'institution_bulk_upload' %}active bg-primary text-white{% else %}text-dark{% endif %}" href="{% url 'institution_list' %}">
+                <span class="material-icons-round me-3 {% if request.resolver_match.url_name == 'institution_list' or request.resolver_match.url_name == 'institution_create' or request.resolver_match.url_name == 'institution_edit' or request.resolver_match.url_name == 'institution_detail' or request.resolver_match.url_name == 'institution_bulk_upload' %}text-white{% else %}text-secondary{% endif %}">account_balance</span> Institutions
+            </a>
+        </li>
         <!-- Master Data -->
         <li class="nav-item mb-1">
             <a class="nav-link rounded-3 d-flex align-items-center text-dark" href="{% url 'master_data' %}">
@@ -100,6 +107,11 @@
         <li class="nav-item mb-1">
             <a class="nav-link rounded-3 d-flex align-items-center text-dark" href="{% url 'audit_logs' %}">
                 <span class="material-icons-round me-3 text-secondary">history</span> Audit Logs
+            </a>
+        </li>
+        <li class="nav-item mb-1">
+            <a class="nav-link rounded-3 d-flex align-items-center text-dark" href="{% url 'email_settings' %}">
+                <span class="material-icons-round me-3 text-secondary">mail</span> Email Settings
             </a>
         </li>
         <li class="nav-item mb-1">

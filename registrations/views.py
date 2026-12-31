@@ -1425,7 +1425,7 @@ def submit_application(request):
                 elif doc_type == 'Additional_documents': doc_type = 'Additional_Documents'
 
                 # Image Optimization
-                if mime_type in ['image/jpeg', 'image/jpg', 'image/png'] or doc_type in ['Passport_Photo', 'Signature', 'Left_Thumb', 'Abc_id', 'Father_Signature']:
+                if mime_type in ['image/jpeg', 'image/jpg', 'image/png'] or (doc_type in ['Passport_Photo', 'Signature', 'Left_Thumb', 'Father_Signature'] and mime_type != 'application/pdf'):
                     try:
                         processed = process_and_optimize_image(file_obj, doc_type)
 

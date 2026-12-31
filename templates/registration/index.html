@@ -812,6 +812,15 @@
 
                 <div class="form-grid">
 
+                    {% for group in fb_sections %}
+                    {% if group.section.slug == 'education-details' %}
+
+                    {# Row 1: Name of the program opting * | Applying Qualification * #}
+                    {% for field in group.fields %}{% if field.field_name == 'program_opting' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
+                    {% for field in group.fields %}{% if field.field_name == 'applying_qualification' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
+
+                    {# Row 2: Name of Educational Institution * | Education Level / Qualification #}
+                    {% for field in group.fields %}{% if field.field_name == 'institution' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
                     <div class="form-group">
                         <label for="id_education_level" class="fw-bold mb-2">Education Level / Qualification</label>
                         <select class="form-select" id="id_education_level" name="education_level">
@@ -822,6 +831,7 @@
                         </select>
                     </div>
 
+                    {# Row 3: Stream of Qualification | Year of Study #}
                     <div class="form-group">
                         <label for="id_education_branch" class="fw-bold mb-2">Stream of Qualification</label>
                         <select class="form-select" id="id_education_branch" name="education_branch"
@@ -838,11 +848,25 @@
                         </select>
                     </div>
 
-                    {% for group in fb_sections %}
-                    {% if group.section.slug == 'education-details' %}
+                    {# Row 4: Mode of Qualification * | Completion Status * #}
+                    {% for field in group.fields %}{% if field.field_name == 'mode_of_qualification' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
+                    {% for field in group.fields %}{% if field.field_name == 'completion_status' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
 
+                    {# Row 5: Percentage (%) * | Year of Passing * #}
+                    {% for field in group.fields %}{% if field.field_name == 'percentage' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
+                    {% for field in group.fields %}{% if field.field_name == 'year_of_passing' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
+
+                    {# Row 6: Training Partner/ATC * | Hall Ticket Number * #}
+                    {% for field in group.fields %}{% if field.field_name == 'training_partner' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
+                    {% for field in group.fields %}{% if field.field_name == 'hall_ticket_number' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
+
+                    {# Row 7: ABC ID (Apaar ID) * | NIELIT Registration Number (Optional) #}
+                    {% for field in group.fields %}{% if field.field_name == 'abc_id' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
+                    {% for field in group.fields %}{% if field.field_name == 'nielit_registration_number' %}{% include 'registration/_field.html' %}{% endif %}{% endfor %}
+
+                    {# Any remaining education-details fields #}
                     {% for field in group.fields %}
-                    {% if field.field_name != 'qualification' %}
+                    {% if field.field_name != 'qualification' and field.field_name != 'program_opting' and field.field_name != 'applying_qualification' and field.field_name != 'institution' and field.field_name != 'mode_of_qualification' and field.field_name != 'completion_status' and field.field_name != 'percentage' and field.field_name != 'year_of_passing' and field.field_name != 'training_partner' and field.field_name != 'hall_ticket_number' and field.field_name != 'abc_id' and field.field_name != 'nielit_registration_number' %}
                     {% include 'registration/_field.html' %}
                     {% endif %}
                     {% endfor %}
@@ -1512,7 +1536,7 @@
 
                         </div>
 
-                        <input type="file" id="upload_abc_id" name="upload_abc_id" accept=".jpg,.jpeg,image/jpeg">
+                        <input type="file" id="upload_abc_id" name="upload_abc_id" accept=".jpg,.jpeg,.pdf,image/jpeg,application/pdf">
 
 
                         <div class="upload-status-success">
@@ -1568,7 +1592,7 @@
 
                         </div>
 
-                        <input type="file" id="upload_abc_id" name="upload_abc_id" accept=".jpg,.jpeg,image/jpeg"
+                        <input type="file" id="upload_abc_id" name="upload_abc_id" accept=".jpg,.jpeg,.pdf,image/jpeg,application/pdf"
                             required>
 
                         {% endif %}
@@ -1589,7 +1613,7 @@
                                 <ul>
 
                                     <li>
-                                        Only <strong>JPG/JPEG</strong> image allowed
+                                        Allowed formats: <strong>JPG/JPEG or PDF</strong>
                                     </li>
 
                                     <li>
@@ -4056,18 +4080,20 @@
     validateField('email', /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, 'Enter a valid email address.');
     validateField('nielit_registration_number', /^[A-Za-z0-9 -]*$/, 'Only letters, numbers, spaces, and hyphens (-) are allowed.');
 
-    // Educational Institution "Other" option toggle
+    // Educational Institution "Other" option toggle + searchable TomSelect
     const instSelect = document.getElementById('institution');
     const instSelectWrapper = document.getElementById('institution_select_wrapper');
     const otherInstWrapper = document.getElementById('other_institution_wrapper');
     const otherInstInput = document.getElementById('other_institution');
     const btnBackToList = document.getElementById('btn_back_to_institution_list');
+    let instTomSelect = null;
 
     function activateOtherInstitution() {
         if (instSelectWrapper && otherInstWrapper) {
             instSelectWrapper.style.display = 'none';
             otherInstWrapper.style.display = 'block';
             if (otherInstInput) {
+                otherInstInput.setAttribute('required', 'required');
                 otherInstInput.focus();
             }
         }
@@ -4077,11 +4103,15 @@
         if (instSelectWrapper && otherInstWrapper) {
             otherInstWrapper.style.display = 'none';
             instSelectWrapper.style.display = 'block';
-            if (instSelect) {
+            if (instTomSelect) {
+                instTomSelect.clear(true);
+                instTomSelect.focus();
+            } else if (instSelect) {
                 instSelect.value = '';
                 instSelect.focus();
             }
             if (otherInstInput) {
+                otherInstInput.removeAttribute('required');
                 otherInstInput.value = '';
             }
             clearError('institution');
@@ -4089,10 +4119,39 @@
     }
 
     if (instSelect) {
+        if (typeof TomSelect !== 'undefined') {
+            instTomSelect = new TomSelect(instSelect, {
+                create: false,
+                maxOptions: null,
+                searchField: ['text'],
+                sortField: false,
+                render: {
+                    no_results: function (data, escape) {
+                        return '<div class="no-results py-2 px-3">'
+                            + 'No matching college found for "' + escape(data.input) + '". '
+                            + '<button type="button" class="btn btn-sm btn-link p-0 fw-semibold align-baseline js-select-other-inst">Other (College not listed)</button>'
+                            + '</div>';
+                    }
+                }
+            });
+            if (instTomSelect.dropdown) {
+                instTomSelect.dropdown.addEventListener('mousedown', function (e) {
+                    if (e.target && e.target.classList.contains('js-select-other-inst')) {
+                        e.preventDefault();
+                        instTomSelect.setValue('Other', false);
+                        instTomSelect.close();
+                        activateOtherInstitution();
+                    }
+                });
+            }
+        }
         instSelect.addEventListener('change', function () {
             clearError('institution');
             if (this.value === 'Other') {
                 activateOtherInstitution();
+            } else if (otherInstInput) {
+                otherInstInput.removeAttribute('required');
+                otherInstInput.value = '';
             }
         });
         if (instSelect.value === 'Other') {

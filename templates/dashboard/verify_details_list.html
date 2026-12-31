@@ -3,18 +3,95 @@
 {% block title %}Verifying Details | Admin Dashboard{% endblock %}
 
 {% block content %}
+<style>
+    .verify-pill-tabs {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 1rem;
+        overflow-x: auto;
+        white-space: nowrap;
+        padding-bottom: 2px;
+    }
+    .verify-pill-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.45rem 1.05rem;
+        border-radius: 9999px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        text-decoration: none;
+        color: #475569;
+        background: transparent;
+        border: 1px solid transparent;
+        transition: all 0.15s ease;
+    }
+    .verify-pill-tab:hover {
+        color: #0f172a;
+        background: #e2e8f0;
+    }
+    .verify-pill-tab.active {
+        background: #2563eb;
+        color: #ffffff;
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+    }
+    .verify-pill-count {
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.1rem 0.45rem;
+        border-radius: 9999px;
+        background: #e2e8f0;
+        color: #334155;
+    }
+    .verify-pill-tab.active .verify-pill-count {
+        background: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+    }
+    .verify-alert-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #ef4444;
+        display: inline-block;
+        flex-shrink: 0;
+    }
+    .verify-pill-tab.active .verify-alert-dot {
+        background: #fecaca;
+    }
+    .verify-table-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+</style>
 <div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h3 class="fw-bold mb-1">Verifying Details</h3>
             <p class="text-muted mb-0">Filter student submissions and click an Aadhaar number to verify uploaded documents side-by-side.</p>
         </div>
     </div>
 
+    <!-- Pill-Style Tabs -->
+    <div class="verify-pill-tabs" role="tablist" aria-label="Application status tabs">
+        <a href="?tab=submitted" class="verify-pill-tab {% if active_tab == 'submitted' %}active{% endif %}" role="tab" aria-selected="{% if active_tab == 'submitted' %}true{% else %}false{% endif %}">
+            Submitted
+            <span class="verify-pill-count">{{ submitted_count }}</span>
+            {% if has_pending_submitted %}
+            <span class="verify-alert-dot" title="Pending unverified documents"></span>
+            {% endif %}
+        </a>
+        <a href="?tab=draft" class="verify-pill-tab {% if active_tab == 'draft' %}active{% endif %}" role="tab" aria-selected="{% if active_tab == 'draft' %}true{% else %}false{% endif %}">
+            Draft
+            <span class="verify-pill-count">{{ draft_count }}</span>
+        </a>
+    </div>
+
     <!-- Filters -->
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body">
             <form method="get" class="row g-3">
+                <input type="hidden" name="tab" value="{{ active_tab }}">
                 <div class="col-md-3">
                     <label class="form-label fw-semibold small">Search</label>
                     <input type="text" name="q" class="form-control" value="{{ filters.q }}"
@@ -62,21 +139,138 @@
                         <option value="has_not_verified" {% if filters.verification_status == 'has_not_verified' %}selected{% endif %}>Has Not Verified</option>
                     </select>
                 </div>
+
+                <!-- Additional Verification Filters -->
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold small">Program</label>
+                    <select name="program" class="form-select">
+                        <option value="">All Programs</option>
+                        {% for prog in programs %}
+                        <option value="{{ prog.id }}" {% if filters.program == prog.id|stringformat:"s" %}selected{% endif %}>{{ prog.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold small">Training Partner / ATC</label>
+                    <select name="training_partner" class="form-select">
+                        <option value="">All Training Partners</option>
+                        {% for tp in training_partners %}
+                        <option value="{{ tp.id }}" {% if filters.training_partner == tp.id|stringformat:"s" %}selected{% endif %}>{{ tp.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Batch Code</label>
+                    <select name="batch_code" class="form-select">
+                        <option value="">All Batches</option>
+                        <option value="__unassigned__" {% if filters.batch_code == '__unassigned__' %}selected{% endif %}>Unassigned</option>
+                        {% for bc in batch_codes %}
+                        <option value="{{ bc }}" {% if filters.batch_code == bc %}selected{% endif %}>{{ bc }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Age Group</label>
+                    <select name="age_group" class="form-select">
+                        <option value="">All</option>
+                        <option value="below_18" {% if filters.age_group == 'below_18' %}selected{% endif %}>Below 18 (Minor)</option>
+                        <option value="18_and_above" {% if filters.age_group == '18_and_above' %}selected{% endif %}>18 &amp; Above (Adult)</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">{% if active_tab == 'draft' %}Draft Date{% else %}Submission Date{% endif %}</label>
+                    <select name="date_range" id="verifyDateRange" class="form-select">
+                        <option value="">All Dates</option>
+                        <option value="today" {% if filters.date_range == 'today' %}selected{% endif %}>Today</option>
+                        <option value="last24h" {% if filters.date_range == 'last24h' %}selected{% endif %}>Last 24h</option>
+                        <option value="last7" {% if filters.date_range == 'last7' %}selected{% endif %}>Last 7 Days</option>
+                        <option value="custom" {% if filters.date_range == 'custom' or filters.date_from or filters.date_to %}selected{% endif %}>Date Range</option>
+                    </select>
+                </div>
+                <div id="verifyCustomDateWrap" class="col-12 row g-2 m-0 px-0 {% if filters.date_range != 'custom' and not filters.date_from and not filters.date_to %}d-none{% endif %}">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">From Date (IST)</label>
+                        <input type="date" name="date_from" class="form-control form-control-sm" value="{{ filters.date_from }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">To Date (IST)</label>
+                        <input type="date" name="date_to" class="form-control form-control-sm" value="{{ filters.date_to }}">
+                    </div>
+                </div>
+
                 <div class="col-12 d-flex gap-2 justify-content-end">
-                    <a href="{% url 'verify_details_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+                    <a href="{% url 'verify_details_list' %}?tab={{ active_tab }}" class="btn btn-outline-secondary btn-sm">Reset / Clear Filters</a>
                     <button type="submit" class="btn btn-primary btn-sm px-4">Apply Filters</button>
                 </div>
             </form>
         </div>
     </div>
 
+    <!-- Messages -->
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- Dynamic Bulk Actions Toolbar -->
+    <div id="verifyBulkToolbar" class="alert alert-primary d-none d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3 shadow-sm border-primary-subtle">
+        <div class="d-flex align-items-center gap-3">
+            <span class="fw-bold"><span id="verifySelectedCount">0</span> student(s) selected</span>
+            <button type="button" class="btn btn-sm btn-link text-decoration-none p-0" id="verifyClearSelection">Clear Selection</button>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="dropdown">
+                <button class="btn btn-sm btn-primary dropdown-toggle fw-semibold" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-list-check me-1"></i>Bulk Actions
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow">
+                    <li><h6 class="dropdown-header">Document Verification</h6></li>
+                    <li><button type="button" class="dropdown-item js-bulk-trigger" data-action="mark_verified" data-confirm="Mark all uploaded documents as Verified for the selected application(s)?"><i class="bi bi-check2-circle text-success me-2"></i>Mark All Documents Verified</button></li>
+                    <li><button type="button" class="dropdown-item js-bulk-trigger" data-action="mark_pending" data-confirm="Reset document verification statuses back to Pending for the selected application(s)?"><i class="bi bi-arrow-counterclockwise text-warning me-2"></i>Mark All Documents Pending</button></li>
+                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#bulkReuploadModal"><i class="bi bi-envelope text-primary me-2"></i>Request Document Re-upload</button></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><h6 class="dropdown-header">Application &amp; Batch</h6></li>
+                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#bulkBatchModal"><i class="bi bi-collection me-2"></i>Assign Batch Code</button></li>
+                    <li><button type="button" class="dropdown-item js-bulk-trigger" data-action="update_status" data-status="SUBMITTED" data-confirm="Update selected application(s) status to Submitted?"><i class="bi bi-send-check text-success me-2"></i>Set Status: Submitted</button></li>
+                    <li><button type="button" class="dropdown-item js-bulk-trigger" data-action="update_status" data-status="INCOMPLETE" data-confirm="Update selected application(s) status to Draft (Incomplete)?"><i class="bi bi-file-earmark text-secondary me-2"></i>Set Status: Draft</button></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><h6 class="dropdown-header">Downloads &amp; Export</h6></li>
+                    <li><button type="button" class="dropdown-item js-bulk-direct" data-action="download_compressed"><i class="bi bi-file-earmark-zip me-2"></i>Download Compressed Files (ZIP)</button></li>
+                    <li><button type="button" class="dropdown-item js-bulk-direct" data-action="download_original"><i class="bi bi-folder2-open me-2"></i>Download Documents (Original)</button></li>
+                    <li><button type="button" class="dropdown-item js-bulk-direct" data-action="export_csv"><i class="bi bi-file-earmark-excel text-success me-2"></i>Export Selected (Excel)</button></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><button type="button" class="dropdown-item text-danger js-bulk-trigger" data-action="delete" data-confirm="Permanently delete the selected application(s)? This cannot be undone." data-danger="1"><i class="bi bi-trash me-2"></i>Delete Selected Applications</button></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden Bulk Action Form -->
+    <form id="verifyBulkForm" method="post" action="{% url 'verify_details_bulk_action' %}" class="d-none">
+        {% csrf_token %}
+        <input type="hidden" name="action" id="bulkActionInput" value="">
+        <input type="hidden" name="selected_ids_csv" id="bulkSelectedIdsCsv" value="">
+        <input type="hidden" name="target_status" id="bulkTargetStatusInput" value="">
+        <input type="hidden" name="batch_code" id="bulkBatchCodeInput" value="">
+        <input type="hidden" name="doc_type" id="bulkDocTypeInput" value="">
+        <input type="hidden" name="reason" id="bulkReasonInput" value="">
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    </form>
+
     <!-- Table -->
     <div class="card shadow-sm border-0">
-        <div class="table-responsive">
+        <div class="table-responsive verify-table-wrap">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th>Aadhaar Number</th>
+                        <th style="width: 42px;" class="text-center">
+                            <input type="checkbox" class="form-check-input" id="verifySelectAll" title="Select all visible rows">
+                        </th>
+                        <th class="text-nowrap">Aadhaar Number</th>
                         <th>Student Name</th>
                         <th>College</th>
                         <th>Education Level</th>
@@ -88,7 +282,10 @@
                 <tbody>
                     {% for row in page_obj %}
                     <tr>
-                        <td>
+                        <td class="text-center">
+                            <input type="checkbox" class="form-check-input verify-row-check" name="selected_ids" value="{{ row.app.id }}">
+                        </td>
+                        <td class="text-nowrap">
                             <a href="{% url 'verify_details_student' row.app.id %}" class="fw-bold text-primary text-decoration-none">
                                 {{ row.app.aadhaar_number|default:"View Docs" }}
                             </a>
@@ -114,7 +311,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="7" class="text-center text-muted py-4">No applications match the selected filters.</td>
+                        <td colspan="8" class="text-center text-muted py-4">No {{ active_tab }} applications match the selected filters.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -128,12 +325,12 @@
                 <ul class="pagination pagination-sm mb-0">
                     {% if page_obj.has_previous %}
                     <li class="page-item">
-                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ filters.q }}&college={{ filters.college }}&education_level={{ filters.education_level }}&education_branch={{ filters.education_branch }}&year_of_study={{ filters.year_of_study }}&verification_status={{ filters.verification_status }}">Previous</a>
+                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if query_string %}&{{ query_string }}{% endif %}">Previous</a>
                     </li>
                     {% endif %}
                     {% if page_obj.has_next %}
                     <li class="page-item">
-                        <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ filters.q }}&college={{ filters.college }}&education_level={{ filters.education_level }}&education_branch={{ filters.education_branch }}&year_of_study={{ filters.year_of_study }}&verification_status={{ filters.verification_status }}">Next</a>
+                        <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if query_string %}&{{ query_string }}{% endif %}">Next</a>
                     </li>
                     {% endif %}
                 </ul>
@@ -142,4 +339,202 @@
         {% endif %}
     </div>
 </div>
+
+<!-- Bulk Confirmation Modal -->
+<div class="modal fade" id="bulkConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Confirm Bulk Action</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p id="bulkConfirmMessage" class="mb-2"></p>
+                <div class="small text-muted">Selected applications: <strong id="bulkConfirmCount">0</strong></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="bulkConfirmSubmitBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Re-upload Request Modal -->
+<div class="modal fade" id="bulkReuploadModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Request Document Re-upload</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="modalReuploadDocType" class="form-label fw-semibold small">Document Type</label>
+                    <select id="modalReuploadDocType" class="form-select">
+                        <option value="all_pending">All Pending / Rejected Documents</option>
+                        {% for k, v in doc_type_labels.items %}
+                        <option value="{{ k }}">{{ v }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-0">
+                    <label for="modalReuploadReason" class="form-label fw-semibold small">Reason / Remarks (optional)</label>
+                    <textarea id="modalReuploadReason" class="form-control" rows="3" placeholder="Enter reason to include in the student email..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-warning fw-semibold" id="bulkReuploadSubmitBtn">Send Re-upload Emails</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Assign Batch Code Modal -->
+<div class="modal fade" id="bulkBatchModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Assign Batch Code</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label for="modalBatchCode" class="form-label fw-semibold small">Batch Code *</label>
+                <input type="text" id="modalBatchCode" class="form-control" list="existingBatchCodes" placeholder="e.g. BATCH-CSC-2026-01">
+                <datalist id="existingBatchCodes">
+                    {% for bc in batch_codes %}
+                    <option value="{{ bc }}"></option>
+                    {% endfor %}
+                </datalist>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary fw-semibold" id="bulkBatchSubmitBtn">Assign Batch</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var sel = document.getElementById('verifyDateRange');
+    var wrap = document.getElementById('verifyCustomDateWrap');
+    if (sel && wrap) {
+        sel.addEventListener('change', function() {
+            wrap.classList.toggle('d-none', sel.value !== 'custom');
+        });
+    }
+
+    var selectAll = document.getElementById('verifySelectAll');
+    var toolbar = document.getElementById('verifyBulkToolbar');
+    var countEl = document.getElementById('verifySelectedCount');
+    var clearBtn = document.getElementById('verifyClearSelection');
+    var bulkForm = document.getElementById('verifyBulkForm');
+    var actionInput = document.getElementById('bulkActionInput');
+    var idsCsvInput = document.getElementById('bulkSelectedIdsCsv');
+    var targetStatusInput = document.getElementById('bulkTargetStatusInput');
+    var batchCodeInput = document.getElementById('bulkBatchCodeInput');
+    var docTypeInput = document.getElementById('bulkDocTypeInput');
+    var reasonInput = document.getElementById('bulkReasonInput');
+
+    function getRowChecks() {
+        return Array.prototype.slice.call(document.querySelectorAll('.verify-row-check'));
+    }
+    function getSelectedIds() {
+        return getRowChecks().filter(function(cb) { return cb.checked; }).map(function(cb) { return cb.value; });
+    }
+    function syncToolbar() {
+        var checks = getRowChecks();
+        var ids = getSelectedIds();
+        if (countEl) countEl.textContent = ids.length;
+        if (toolbar) toolbar.classList.toggle('d-none', ids.length === 0);
+        if (selectAll) {
+            selectAll.checked = checks.length > 0 && ids.length === checks.length;
+            selectAll.indeterminate = ids.length > 0 && ids.length < checks.length;
+        }
+    }
+
+    if (selectAll) {
+        selectAll.addEventListener('change', function() {
+            getRowChecks().forEach(function(cb) { cb.checked = selectAll.checked; });
+            syncToolbar();
+        });
+    }
+    getRowChecks().forEach(function(cb) {
+        cb.addEventListener('change', syncToolbar);
+    });
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function() {
+            getRowChecks().forEach(function(cb) { cb.checked = false; });
+            syncToolbar();
+        });
+    }
+
+    function submitBulk(action) {
+        var ids = getSelectedIds();
+        if (!ids.length) return;
+        actionInput.value = action;
+        idsCsvInput.value = ids.join(',');
+        bulkForm.submit();
+    }
+
+    document.querySelectorAll('.js-bulk-direct').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            submitBulk(btn.dataset.action);
+        });
+    });
+
+    var pendingAction = '';
+    var confirmModalEl = document.getElementById('bulkConfirmModal');
+    var confirmMsgEl = document.getElementById('bulkConfirmMessage');
+    var confirmCountEl = document.getElementById('bulkConfirmCount');
+    var confirmBtn = document.getElementById('bulkConfirmSubmitBtn');
+    var confirmModal = (confirmModalEl && window.bootstrap) ? new bootstrap.Modal(confirmModalEl) : null;
+
+    document.querySelectorAll('.js-bulk-trigger').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var ids = getSelectedIds();
+            if (!ids.length) return;
+            pendingAction = btn.dataset.action;
+            targetStatusInput.value = btn.dataset.status || '';
+            if (confirmMsgEl) confirmMsgEl.textContent = btn.dataset.confirm || 'Proceed with this action?';
+            if (confirmCountEl) confirmCountEl.textContent = ids.length;
+            if (confirmBtn) {
+                confirmBtn.classList.toggle('btn-danger', btn.dataset.danger === '1');
+                confirmBtn.classList.toggle('btn-primary', btn.dataset.danger !== '1');
+            }
+            if (confirmModal) confirmModal.show();
+        });
+    });
+
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', function() {
+            if (pendingAction) submitBulk(pendingAction);
+        });
+    }
+
+    var reuploadBtn = document.getElementById('bulkReuploadSubmitBtn');
+    if (reuploadBtn) {
+        reuploadBtn.addEventListener('click', function() {
+            docTypeInput.value = document.getElementById('modalReuploadDocType').value;
+            reasonInput.value = document.getElementById('modalReuploadReason').value;
+            submitBulk('request_reupload');
+        });
+    }
+
+    var batchBtn = document.getElementById('bulkBatchSubmitBtn');
+    if (batchBtn) {
+        batchBtn.addEventListener('click', function() {
+            var val = (document.getElementById('modalBatchCode').value || '').trim();
+            if (!val) {
+                document.getElementById('modalBatchCode').focus();
+                return;
+            }
+            batchCodeInput.value = val;
+            submitBulk('assign_batch');
+        });
+    }
+});
+</script>
 {% endblock %}

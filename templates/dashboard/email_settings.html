@@ -1,0 +1,299 @@
+{% extends 'base.html' %}
+
+{% block title %}Email Settings | Admin Dashboard{% endblock %}
+
+{% block content %}
+<style>
+    .email-pill-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        user-select: none;
+        margin: 0;
+    }
+    .email-pill-toggle input {
+        position: absolute;
+        opacity: 0;
+        width: 0;
+        height: 0;
+        pointer-events: none;
+    }
+    .email-pill-track {
+        position: relative;
+        width: 52px;
+        height: 28px;
+        border-radius: 9999px;
+        background: #cbd5e1;
+        transition: background-color 0.2s ease;
+        flex-shrink: 0;
+        display: inline-block;
+    }
+    .email-pill-thumb {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+        transition: transform 0.2s ease;
+    }
+    .email-pill-toggle input:checked + .email-pill-track {
+        background: #16a34a;
+    }
+    .email-pill-toggle input:checked + .email-pill-track .email-pill-thumb {
+        transform: translateX(24px);
+    }
+    .email-pill-state {
+        font-size: 0.85rem;
+        font-weight: 700;
+        min-width: 28px;
+        color: #64748b;
+    }
+    .email-pill-toggle input:checked ~ .email-pill-state {
+        color: #16a34a;
+    }
+</style>
+<div class="container-fluid py-4" style="max-width: 920px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h3 class="fw-bold mb-1">Email Settings</h3>
+            <p class="text-muted mb-0">Configure SMTP credentials and toggle outgoing emails across the portal without restarting the server.</p>
+        </div>
+        <span id="emailStatusBadge" class="badge rounded-pill px-3 py-2 {% if config.is_enabled %}bg-success{% else %}bg-secondary{% endif %}">
+            {% if config.is_enabled %}Active{% else %}Disabled{% endif %}
+        </span>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <form method="post" autocomplete="off">
+        {% csrf_token %}
+
+        <!-- 1. Master Toggle Card -->
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <div>
+                    <h5 class="fw-bold mb-1">Enable Email Service</h5>
+                    <p class="text-muted small mb-0">When turned off, no outgoing emails will be sent anywhere in the portal.</p>
+                </div>
+                <label class="email-pill-toggle" for="id_is_enabled">
+                    <input type="checkbox" id="id_is_enabled" name="is_enabled" {% if config.is_enabled %}checked{% endif %}>
+                    <span class="email-pill-track"><span class="email-pill-thumb"></span></span>
+                    <span id="emailToggleText" class="email-pill-state">{% if config.is_enabled %}ON{% else %}OFF{% endif %}</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- 2. Provider & Credentials Card -->
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white border-bottom px-4 py-3">
+                <h5 class="fw-bold mb-0">SMTP Provider &amp; Credentials</h5>
+            </div>
+            <div class="card-body p-4">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="provider" class="form-label fw-semibold small">Provider Preset</label>
+                        <select id="provider" name="provider" class="form-select">
+                            {% for value, label in provider_choices %}
+                            <option value="{{ value }}" {% if config.provider == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <div id="providerHint" class="form-text text-primary {% if config.provider != 'gmail' %}d-none{% endif %}">
+                            Use a 16-character Google App Password.
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="smtp_host" class="form-label fw-semibold small">SMTP Host</label>
+                        <input type="text" id="smtp_host" name="smtp_host" class="form-control" value="{{ config.smtp_host }}" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="smtp_port" class="form-label fw-semibold small">SMTP Port</label>
+                        <input type="number" id="smtp_port" name="smtp_port" class="form-control" value="{{ config.smtp_port }}" required>
+                    </div>
+
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" id="use_tls" name="use_tls" {% if config.use_tls %}checked{% endif %}>
+                            <label class="form-check-label fw-semibold small" for="use_tls">Use TLS (Port 587)</label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" id="use_ssl" name="use_ssl" {% if config.use_ssl %}checked{% endif %}>
+                            <label class="form-check-label fw-semibold small" for="use_ssl">Use SSL (Port 465)</label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="username" class="form-label fw-semibold small">SMTP Username</label>
+                        <input type="text" id="username" name="username" class="form-control" value="{{ config.username }}" placeholder="e.g. emailapikey or emailappsmtp.xxxx">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="password" class="form-label fw-semibold small">SMTP Password / API Token</label>
+                        <div class="input-group">
+                            <input type="password" id="password" name="password" class="form-control" value=""
+                                   placeholder="{% if has_password %}Leave blank to keep existing password{% else %}Enter SMTP password / token{% endif %}"
+                                   autocomplete="new-password">
+                            <button class="btn btn-outline-secondary" type="button" id="togglePasswordBtn" title="Show/Hide password">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        {% if has_password %}
+                        <div class="form-text text-success fw-semibold">&#10003; Password / API token is saved. Leave blank to keep the existing password.</div>
+                        {% else %}
+                        <div class="form-text text-muted">No password saved yet.</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="from_email" class="form-label fw-semibold small">From Email</label>
+                        <input type="email" id="from_email" name="from_email" class="form-control" value="{{ config.from_email }}" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="from_name" class="form-label fw-semibold small">From Name</label>
+                        <input type="text" id="from_name" name="from_name" class="form-control" value="{{ config.from_name }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="reply_to_email" class="form-label fw-semibold small">Reply-To Email</label>
+                        <input type="email" id="reply_to_email" name="reply_to_email" class="form-control" value="{{ config.reply_to_email }}">
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end mt-4 pt-3 border-top">
+                    <button type="submit" class="btn btn-primary px-4 fw-semibold">
+                        <i class="bi bi-check-lg me-1"></i>Save Settings
+                    </button>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <!-- 3. Test Email Card -->
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-header bg-white border-bottom px-4 py-3">
+            <h5 class="fw-bold mb-0">Send Test Email</h5>
+        </div>
+        <div class="card-body p-4">
+            <p class="text-muted small mb-3">Tests the <strong>currently saved</strong> credentials (even while the master toggle is OFF).</p>
+            <div id="testEmailAlert" class="d-none alert mb-3" role="alert"></div>
+            <div class="row g-2 align-items-end">
+                <div class="col-md-8">
+                    <label for="test_recipient" class="form-label fw-semibold small">Recipient Test Email</label>
+                    <input type="email" id="test_recipient" class="form-control" value="support@cscindia.org.in" placeholder="you@example.com">
+                </div>
+                <div class="col-md-4">
+                    <button type="button" id="sendTestEmailBtn" class="btn btn-outline-primary w-100 fw-semibold">
+                        <i class="bi bi-send me-1"></i>Send Test Email
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var toggleEl = document.getElementById('id_is_enabled');
+    var badgeEl = document.getElementById('emailStatusBadge');
+    var toggleTextEl = document.getElementById('emailToggleText');
+    if (toggleEl && badgeEl) {
+        toggleEl.addEventListener('change', function() {
+            var isOn = toggleEl.checked;
+            badgeEl.textContent = isOn ? 'Active' : 'Disabled';
+            badgeEl.classList.toggle('bg-success', isOn);
+            badgeEl.classList.toggle('bg-secondary', !isOn);
+            if (toggleTextEl) toggleTextEl.textContent = isOn ? 'ON' : 'OFF';
+        });
+    }
+
+    var presets = {
+        zeptomail: { host: 'smtp.zeptomail.in', port: 587, tls: true, ssl: false, hint: false },
+        zoho: { host: 'smtp.zoho.in', port: 465, tls: false, ssl: true, hint: false },
+        gmail: { host: 'smtp.gmail.com', port: 587, tls: true, ssl: false, hint: true }
+    };
+    var providerEl = document.getElementById('provider');
+    var hostEl = document.getElementById('smtp_host');
+    var portEl = document.getElementById('smtp_port');
+    var tlsEl = document.getElementById('use_tls');
+    var sslEl = document.getElementById('use_ssl');
+    var hintEl = document.getElementById('providerHint');
+
+    if (providerEl) {
+        providerEl.addEventListener('change', function() {
+            var p = presets[providerEl.value];
+            if (p) {
+                hostEl.value = p.host;
+                portEl.value = p.port;
+                tlsEl.checked = p.tls;
+                sslEl.checked = p.ssl;
+                hintEl.classList.toggle('d-none', !p.hint);
+            } else {
+                hintEl.classList.add('d-none');
+            }
+        });
+    }
+
+    var pwdEl = document.getElementById('password');
+    var togglePwdBtn = document.getElementById('togglePasswordBtn');
+    if (pwdEl && togglePwdBtn) {
+        togglePwdBtn.addEventListener('click', function() {
+            var isPwd = pwdEl.type === 'password';
+            pwdEl.type = isPwd ? 'text' : 'password';
+            togglePwdBtn.innerHTML = isPwd ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+        });
+    }
+
+    var testBtn = document.getElementById('sendTestEmailBtn');
+    var testAlert = document.getElementById('testEmailAlert');
+    var recipientEl = document.getElementById('test_recipient');
+    var csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || '';
+
+    if (testBtn) {
+        testBtn.addEventListener('click', function() {
+            var recipient = (recipientEl.value || '').trim();
+            testBtn.disabled = true;
+            testBtn.textContent = 'Sending...';
+            testAlert.className = 'd-none alert mb-3';
+
+            fetch("{% url 'email_settings_test' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ recipient: recipient })
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                testAlert.textContent = data.message || (data.ok ? 'Test email sent!' : 'Failed to send test email.');
+                testAlert.className = 'alert mb-3 ' + (data.ok ? 'alert-success' : 'alert-danger');
+            })
+            .catch(function(err) {
+                testAlert.textContent = 'Network error: ' + err;
+                testAlert.className = 'alert mb-3 alert-danger';
+            })
+            .finally(function() {
+                testBtn.disabled = false;
+                testBtn.innerHTML = '<i class="bi bi-send me-1"></i>Send Test Email';
+            });
+        });
+    }
+});
+</script>
+{% endblock %}

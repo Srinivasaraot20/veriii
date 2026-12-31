@@ -7,13 +7,120 @@
 <style>
     .stat-card {
         transition: transform 0.2s, box-shadow 0.2s;
-        border-radius: 1rem;
-        border: none;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.04);
+        border-radius: 14px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
         background: white;
+        padding: 20px !important;
     }
-    .stat-card:hover { transform: translateY(-3px); box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
-    a.stat-card { text-decoration: none; color: inherit; display: block; }
+    .stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08); }
+    a.stat-card { text-decoration: none; color: inherit; display: flex; flex-direction: column; justify-content: center; }
+    .kpi-grid-5 {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 20px;
+        align-items: stretch;
+        margin-bottom: 1.5rem;
+    }
+    .kpi-grid-5 .stat-card h6 {
+        font-size: 0.72rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .kpi-grid-5 .stat-card small {
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+    }
+    @media (max-width: 1199.98px) {
+        .kpi-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 767.98px) {
+        .kpi-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    }
+    @media (max-width: 479.98px) {
+        .kpi-grid-5 { grid-template-columns: 1fr; }
+    }
+
+    /* Sticky SaaS Dashboard Tab Bar */
+    .dashboard-tabs-wrap {
+        position: sticky;
+        top: 56px;
+        z-index: 100;
+        background: var(--bs-body-bg, #f8fafc);
+        padding: 8px 0 12px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .dashboard-tabs {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        white-space: nowrap;
+        scrollbar-width: none;
+    }
+    .dashboard-tabs::-webkit-scrollbar { display: none; }
+    .dashboard-tab-btn {
+        border: 1px solid transparent;
+        background: transparent;
+        color: #475569;
+        font-weight: 600;
+        font-size: 0.9rem;
+        padding: 8px 16px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .dashboard-tab-btn:hover {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
+    .dashboard-tab-btn.active {
+        background: #2563eb;
+        color: #ffffff;
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+    }
+    .tab-alert-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #ef4444;
+        display: inline-block;
+    }
+    .dashboard-tab-btn.active .tab-alert-dot {
+        background: #fecaca;
+    }
+    .dashboard-tab-pane { display: none; }
+    .dashboard-tab-pane.active {
+        display: block;
+        animation: dashFadeIn 0.18s ease-out;
+    }
+    @keyframes dashFadeIn {
+        from { opacity: 0; transform: translateY(4px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 5-Column System Health Grid */
+    .health-grid-5 {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 16px;
+    }
+    @media (max-width: 1199.98px) {
+        .health-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 767.98px) {
+        .health-grid-5 { grid-template-columns: 1fr; }
+    }
+    .health-card--unhealthy {
+        border-color: #fca5a5 !important;
+        background-color: #fef2f2;
+    }
     .icon-box {
         width: 52px; height: 52px; border-radius: 1rem;
         display: flex; align-items: center; justify-content: center;
@@ -26,7 +133,7 @@
     .bg-light-purple  { background-color: rgba(111, 66, 193, 0.1); color: #6f42c1; }
     .bg-light-orange  { background-color: rgba(253, 126, 20, 0.1); color: #fd7e14; }
 
-    .section-card { border-radius: 1rem; border: none; box-shadow: 0 4px 15px rgba(0,0,0,0.04); }
+    .section-card { border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04); }
     .section-title { font-size: 0.8rem; letter-spacing: 0.06em; }
 
     .dist-row { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; }
@@ -76,65 +183,88 @@
     </div>
 </div>
 
+<!-- Sticky Dashboard Tab Bar -->
+<div class="dashboard-tabs-wrap">
+    <div class="dashboard-tabs" role="tablist" aria-label="Dashboard Sections">
+        <button type="button" class="dashboard-tab-btn active" data-tab="overview" role="tab" aria-selected="true">
+            Overview
+        </button>
+        <button type="button" class="dashboard-tab-btn" data-tab="analytics" role="tab" aria-selected="false">
+            Analytics
+        </button>
+        <button type="button" class="dashboard-tab-btn" data-tab="quality" role="tab" aria-selected="false">
+            Verification &amp; Quality
+            {% if quality_alerts or duplicates %}
+            <span class="tab-alert-dot" title="Alerts require attention"></span>
+            {% endif %}
+        </button>
+        <button type="button" class="dashboard-tab-btn" data-tab="operations" role="tab" aria-selected="false">
+            Operations &amp; Health
+        </button>
+    </div>
+</div>
+
+<!-- ==================== TAB 1: OVERVIEW ==================== -->
+<div id="tab-overview" class="dashboard-tab-pane active" role="tabpanel">
 <!-- ===================== 1. KPI CARDS ===================== -->
-<div class="row g-3 mb-4">
-    <div class="col-xl-2 col-md-4 col-6">
-        <a href="{% url 'application_list' %}" class="card stat-card p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+<div class="kpi-grid-5">
+    <div>
+        <a href="{% url 'application_list' %}" class="card stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <h6 class="text-muted text-uppercase fw-bold mb-2">Total Applications</h6>
                     <h2 class="fw-bold mb-0">{{ metrics.total_apps }}</h2>
-                    <small class="text-success fw-bold"><span class="material-icons-round fs-6 align-middle">trending_up</span> Live data</small>
+                    <small class="text-success fw-bold"><span class="material-icons-round fs-6">trending_up</span> Live data</small>
                 </div>
-                <div class="icon-box bg-light-primary"><span class="material-icons-round fs-2">folder_special</span></div>
+                <div class="icon-box bg-light-primary flex-shrink-0"><span class="material-icons-round fs-2">folder_special</span></div>
             </div>
         </a>
     </div>
-    <div class="col-xl-2 col-md-4 col-6">
-        <a href="{% url 'application_list' %}?status=submitted" class="card stat-card p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <h6 class="text-muted text-uppercase fw-bold mb-2">Submitted Applications</h6>
+    <div>
+        <a href="{% url 'application_list' %}?status=submitted" class="card stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
+                    <h6 class="text-muted text-uppercase fw-bold mb-2">Submitted</h6>
                     <h2 class="fw-bold mb-0">{{ metrics.submitted_apps }}</h2>
-                    <small class="text-success fw-bold"><span class="material-icons-round fs-6 align-middle">check_circle</span> Successfully submitted</small>
+                    <small class="text-success fw-bold"><span class="material-icons-round fs-6">check_circle</span> Submitted</small>
                 </div>
-                <div class="icon-box bg-light-success"><span class="material-icons-round fs-2">check_circle</span></div>
+                <div class="icon-box bg-light-success flex-shrink-0"><span class="material-icons-round fs-2">check_circle</span></div>
             </div>
         </a>
     </div>
-    <div class="col-xl-2 col-md-4 col-6">
-        <a href="{% url 'application_list' %}?status=draft" class="card stat-card p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <h6 class="text-muted text-uppercase fw-bold mb-2">Draft Applications</h6>
+    <div>
+        <a href="{% url 'application_list' %}?status=draft" class="card stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
+                    <h6 class="text-muted text-uppercase fw-bold mb-2">Drafts</h6>
                     <h2 class="fw-bold mb-0">{{ metrics.draft_apps }}</h2>
-                    <small class="text-info fw-bold"><span class="material-icons-round fs-6 align-middle">edit_note</span> In progress</small>
+                    <small class="text-info fw-bold"><span class="material-icons-round fs-6">edit_note</span> In progress</small>
                 </div>
-                <div class="icon-box bg-light-info"><span class="material-icons-round fs-2">edit_note</span></div>
+                <div class="icon-box bg-light-info flex-shrink-0"><span class="material-icons-round fs-2">edit_note</span></div>
             </div>
         </a>
     </div>
-    <div class="col-xl-2 col-md-4 col-6">
-        <a href="{% url 'application_list' %}?date_range=last7" class="card stat-card p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+    <div>
+        <a href="{% url 'application_list' %}?date_range=last7" class="card stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <h6 class="text-muted text-uppercase fw-bold mb-2">This Week</h6>
                     <h2 class="fw-bold mb-0">{{ metrics.this_week }}</h2>
-                    <small class="text-purple fw-bold"><span class="material-icons-round fs-6 align-middle">date_range</span> Last 7 days</small>
+                    <small class="text-purple fw-bold"><span class="material-icons-round fs-6">date_range</span> Last 7 days</small>
                 </div>
-                <div class="icon-box bg-light-purple"><span class="material-icons-round fs-2">date_range</span></div>
+                <div class="icon-box bg-light-purple flex-shrink-0"><span class="material-icons-round fs-2">date_range</span></div>
             </div>
         </a>
     </div>
-    <div class="col-xl-2 col-md-4 col-6">
-        <a href="{% url 'application_list' %}?date_range=this_month" class="card stat-card p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+    <div>
+        <a href="{% url 'application_list' %}?date_range=this_month" class="card stat-card h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <h6 class="text-muted text-uppercase fw-bold mb-2">This Month</h6>
                     <h2 class="fw-bold mb-0">{{ metrics.this_month }}</h2>
-                    <small class="text-orange fw-bold"><span class="material-icons-round fs-6 align-middle">calendar_month</span> This month</small>
+                    <small class="text-orange fw-bold"><span class="material-icons-round fs-6">calendar_month</span> This month</small>
                 </div>
-                <div class="icon-box bg-light-orange"><span class="material-icons-round fs-2">calendar_month</span></div>
+                <div class="icon-box bg-light-orange flex-shrink-0"><span class="material-icons-round fs-2">calendar_month</span></div>
             </div>
         </a>
     </div>
@@ -245,6 +375,10 @@
     </div>
 </div>
 
+</div><!-- /#tab-overview -->
+
+<!-- ==================== TAB 2: ANALYTICS ==================== -->
+<div id="tab-analytics" class="dashboard-tab-pane" role="tabpanel">
 <!-- ===================== 4. DEMOGRAPHICS + GEOGRAPHY ===================== -->
 <div class="row g-4 mb-4">
     <div class="col-lg-6">
@@ -412,6 +546,10 @@
     </div>
 </div>
 
+</div><!-- /#tab-analytics -->
+
+<!-- ==================== TAB 3: VERIFICATION & QUALITY ==================== -->
+<div id="tab-quality" class="dashboard-tab-pane" role="tabpanel">
 <!-- ===================== 7. DOCUMENTS + DATA QUALITY ===================== -->
 <div class="row g-4 mb-4">
     <div class="col-lg-6">
@@ -472,9 +610,37 @@
     </div>
 </div>
 
+</div><!-- /#tab-quality -->
+
+<!-- ==================== TAB 4: OPERATIONS & HEALTH ==================== -->
+<div id="tab-operations" class="dashboard-tab-pane" role="tabpanel">
+<!-- ===================== 9. SYSTEM HEALTH ===================== -->
+<div class="card section-card p-4 mb-4">
+    <h5 class="fw-bold mb-4"><span class="material-icons-round text-success align-middle me-2">monitor_heart</span> System Health</h5>
+    <div class="health-grid-5">
+        {% for item in health %}
+        <div>
+            <div class="d-flex align-items-center gap-3 p-3 border rounded-3 h-100 {% if item.status == 'error' %}health-card--unhealthy{% endif %}">
+                <span class="material-icons-round fs-2 {% if item.status == 'ok' %}text-success{% elif item.status == 'warn' %}text-warning{% elif item.status == 'disabled' %}text-secondary{% else %}text-danger{% endif %}">{{ item.icon }}</span>
+                <div class="min-w-0">
+                    <div class="small fw-bold text-uppercase text-muted">{{ item.name }}</div>
+                    <div class="fw-bold d-flex align-items-center gap-1">
+                        <span class="dot {% if item.status == 'ok' %}bg-success{% elif item.status == 'warn' %}bg-warning{% elif item.status == 'disabled' %}bg-secondary{% else %}bg-danger{% endif %}"></span>
+                        <span class="health-pill {% if item.status == 'ok' %}text-success{% elif item.status == 'warn' %}text-warning{% elif item.status == 'disabled' %}text-secondary{% else %}text-danger{% endif %}">
+                            {% if item.status == 'ok' %}Healthy{% elif item.status == 'warn' %}Attention{% elif item.status == 'disabled' %}Disabled{% else %}Unhealthy{% endif %}
+                        </span>
+                    </div>
+                    <small class="text-muted">{{ item.detail }}</small>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
 <!-- ===================== 8. ACTIVITY + EXPORTS ===================== -->
 <div class="row g-4 mb-4">
-    <div class="col-lg-7">
+    <div class="col-lg-6">
         <div class="card section-card h-100">
             <div class="card-header bg-white border-bottom p-4 d-flex justify-content-between align-items-center">
                 <h5 class="fw-bold mb-0"><span class="material-icons-round text-info align-middle me-2">bolt</span> Today's Activity</h5>
@@ -500,7 +666,7 @@
             </div>
         </div>
     </div>
-    <div class="col-lg-5">
+    <div class="col-lg-6">
         <div class="card section-card h-100">
             <div class="card-header bg-white border-bottom p-4 d-flex justify-content-between align-items-center">
                 <h5 class="fw-bold mb-0"><span class="material-icons-round text-success align-middle me-2">file_download</span> Recent Exports</h5>
@@ -533,29 +699,7 @@
     </div>
 </div>
 
-<!-- ===================== 9. SYSTEM HEALTH ===================== -->
-<div class="card section-card p-4 mb-5">
-    <h5 class="fw-bold mb-4"><span class="material-icons-round text-success align-middle me-2">monitor_heart</span> System Health</h5>
-    <div class="row g-3">
-        {% for item in health %}
-        <div class="col-lg-3 col-md-6 col-sm-6">
-            <div class="d-flex align-items-center gap-3 p-3 border rounded-3">
-                <span class="material-icons-round fs-2 {% if item.status == 'ok' %}text-success{% elif item.status == 'warn' %}text-warning{% else %}text-danger{% endif %}">{{ item.icon }}</span>
-                <div>
-                    <div class="small fw-bold text-uppercase text-muted">{{ item.name }}</div>
-                    <div class="fw-bold d-flex align-items-center gap-1">
-                        <span class="dot {% if item.status == 'ok' %}bg-success{% elif item.status == 'warn' %}bg-warning{% else %}bg-danger{% endif %}"></span>
-                        <span class="health-pill {% if item.status == 'ok' %}text-success{% elif item.status == 'warn' %}text-warning{% else %}text-danger{% endif %}">
-                            {% if item.status == 'ok' %}Healthy{% elif item.status == 'warn' %}Attention{% else %}Unhealthy{% endif %}
-                        </span>
-                    </div>
-                    <small class="text-muted">{{ item.detail }}</small>
-                </div>
-            </div>
-        </div>
-        {% endfor %}
-    </div>
-</div>
+</div><!-- /#tab-operations -->
 
 <!-- ===================== RECENT APPLICATIONS ===================== -->
 <div class="card section-card mb-5">
@@ -671,6 +815,45 @@ document.addEventListener('DOMContentLoaded', function() {
     chart('partnerChart', 'doughnut', j('partnerLabels'), j('partnerCounts'));
     // Batch bar
     chart('batchChart', 'bar', j('batchLabels'), j('batchCounts'));
+});
+document.addEventListener('DOMContentLoaded', () => {
+    const tabBtns = document.querySelectorAll('.dashboard-tab-btn');
+    const tabPanes = document.querySelectorAll('.dashboard-tab-pane');
+
+    function activateTab(tabId, updateHash = true) {
+        const targetPane = document.getElementById('tab-' + tabId);
+        if (!targetPane) return;
+        tabBtns.forEach(btn => {
+            const isActive = btn.dataset.tab === tabId;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+        tabPanes.forEach(pane => {
+            pane.classList.toggle('active', pane.id === 'tab-' + tabId);
+        });
+        if (updateHash) {
+            history.replaceState(null, '', '#' + tabId);
+        }
+        // Resize Chart.js canvases so hidden tabs render crisply when shown
+        if (window.Chart && Chart.instances) {
+            setTimeout(() => {
+                Object.values(Chart.instances).forEach(chart => {
+                    if (chart && typeof chart.resize === 'function') {
+                        chart.resize();
+                    }
+                });
+            }, 20);
+        }
+    }
+
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => activateTab(btn.dataset.tab, true));
+    });
+
+    const initialHash = (window.location.hash || '').replace('#', '');
+    if (initialHash && document.getElementById('tab-' + initialHash)) {
+        activateTab(initialHash, false);
+    }
 });
 </script>
 {% endblock %}

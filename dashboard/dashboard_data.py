@@ -329,20 +329,24 @@ def system_health():
     except Exception as exc:
         checks.append({'name': 'Document Storage', 'icon': 'folder_zip', 'status': 'error', 'detail': str(exc)[:120]})
 
-    # Email service: only report Healthy after a real SMTP ping when configured.
+    # Email service: synced with dynamic EmailConfiguration singleton.
     try:
-        from django.core import mail
-        host = getattr(settings, 'EMAIL_HOST', '') or ''
-        if not host:
+        import socket
+        from dashboard.models import EmailConfiguration
+        ecfg = EmailConfiguration.get_solo()
+        if not ecfg.is_enabled:
+            checks.append({'name': 'Email Service', 'icon': 'mail', 'status': 'disabled', 'detail': 'Turned off in settings'})
+        elif not ecfg.smtp_host or not ecfg.smtp_port:
             checks.append({'name': 'Email Service', 'icon': 'mail', 'status': 'warn', 'detail': 'Not configured'})
         else:
             try:
-                ok = bool(mail.get_connection().ping())
+                with socket.create_connection((ecfg.smtp_host, int(ecfg.smtp_port)), timeout=3):
+                    pass
                 checks.append({
                     'name': 'Email Service',
                     'icon': 'mail',
-                    'status': 'ok' if ok else 'error',
-                    'detail': 'Reachable' if ok else 'Unreachable',
+                    'status': 'ok',
+                    'detail': f'{ecfg.get_provider_display()} reachable',
                 })
             except Exception:
                 checks.append({'name': 'Email Service', 'icon': 'mail', 'status': 'error', 'detail': 'Unreachable'})

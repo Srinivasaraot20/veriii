@@ -1,5 +1,6 @@
 import os
-from datetime import date
+from datetime import date, timedelta
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -8,15 +9,25 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from masterdata.models import Program, TrainingPartner
 from registrations.age import is_minor
 from registrations.constants import EDUCATION_CONFIG, PROGRAM_APPLYING_QUALIFICATION_MAP
-from registrations.models import DocumentVerification, StudentApplication, UploadedDocument
+from registrations.models import (
+    DocumentCorrectionRequest,
+    DocumentVerification,
+    SUBMITTED_STATUS_CODES,
+    StudentApplication,
+    UploadedDocument,
+)
+from dashboard.correction_views import _get_user_role_and_institution, _ensure_application_access, _scope_applications_for_user, DOC_TYPE_LABELS
 
 
-def _staff_check(user):
-    return user.is_authenticated and user.is_staff
+def _staff_or_nodal_check(user):
+    role, _ = _get_user_role_and_institution(user)
+    return bool(role)
 
 
 def get_application_documents(application):
@@ -67,15 +78,36 @@ def get_application_documents(application):
 
 
 @login_required
-@user_passes_test(_staff_check)
+@user_passes_test(_staff_or_nodal_check)
 def verify_details_list(request):
-    qs = (
+    role, assigned_inst = _get_user_role_and_institution(request.user)
+    base_qs = (
         StudentApplication.objects
-        .select_related('status', 'program_opting', 'community', 'state', 'district')
+        .select_related('status', 'program_opting', 'training_partner', 'community', 'state', 'district')
         .prefetch_related('document_verifications')
         .filter(is_archived=False)
-        .order_by('-submission_date', '-id')
     )
+    base_qs = _scope_applications_for_user(base_qs, role, assigned_inst)
+
+    active_tab = (request.GET.get('tab') or 'submitted').strip().lower()
+    if active_tab not in ('submitted', 'draft'):
+        active_tab = 'submitted'
+
+    submitted_base = base_qs.filter(status__code__in=SUBMITTED_STATUS_CODES)
+    draft_base = base_qs.exclude(status__code__in=SUBMITTED_STATUS_CODES)
+
+    submitted_count = submitted_base.count()
+    draft_count = draft_base.count()
+    has_pending_submitted = submitted_base.filter(
+        document_verifications__status='pending'
+    ).exists()
+
+    if active_tab == 'draft':
+        qs = draft_base.order_by('-submission_date', '-id')
+        date_field = 'submission_date'
+    else:
+        qs = submitted_base.order_by('-submitted_at', '-submission_date', '-id')
+        date_field = 'submitted_at'
 
     college = (request.GET.get('college') or '').strip()
     edu_level = (request.GET.get('education_level') or '').strip()
@@ -83,6 +115,13 @@ def verify_details_list(request):
     year_study = (request.GET.get('year_of_study') or '').strip()
     v_status = (request.GET.get('verification_status') or '').strip()
     q = (request.GET.get('q') or '').strip()
+    program_id = (request.GET.get('program') or '').strip()
+    training_partner_id = (request.GET.get('training_partner') or '').strip()
+    batch_code = (request.GET.get('batch_code') or '').strip()
+    age_group = (request.GET.get('age_group') or '').strip()
+    date_range = (request.GET.get('date_range') or '').strip()
+    date_from = (request.GET.get('date_from') or '').strip()
+    date_to = (request.GET.get('date_to') or '').strip()
 
     if college:
         qs = qs.filter(institution__icontains=college)
@@ -95,6 +134,48 @@ def verify_details_list(request):
             qs = qs.filter(year_of_study=int(year_study))
         except (TypeError, ValueError):
             pass
+    if program_id:
+        qs = qs.filter(program_opting_id=program_id)
+    if training_partner_id:
+        qs = qs.filter(training_partner_id=training_partner_id)
+    if batch_code == '__unassigned__':
+        qs = qs.filter(Q(batch_code__isnull=True) | Q(batch_code=''))
+    elif batch_code:
+        qs = qs.filter(batch_code=batch_code)
+    if age_group in ('below_18', '18_and_above'):
+        today_ist = timezone.localdate()
+        try:
+            cutoff_18 = today_ist.replace(year=today_ist.year - 18)
+        except ValueError:
+            cutoff_18 = today_ist.replace(year=today_ist.year - 18, day=28)
+        if age_group == 'below_18':
+            qs = qs.filter(dob__gt=cutoff_18)
+        else:
+            qs = qs.filter(dob__lte=cutoff_18)
+
+    if date_range == 'today':
+        today_ist = timezone.localdate()
+        qs = qs.filter(**{f'{date_field}__date': today_ist})
+    elif date_range == 'last24h':
+        since_24h = timezone.now() - timedelta(hours=24)
+        qs = qs.filter(**{f'{date_field}__gte': since_24h})
+    elif date_range == 'last7':
+        today_ist = timezone.localdate()
+        qs = qs.filter(**{f'{date_field}__date__gte': today_ist - timedelta(days=6)})
+    elif date_range == 'custom' or date_from or date_to:
+        if date_from:
+            try:
+                d_from = timezone.datetime.strptime(date_from, '%Y-%m-%d').date()
+                qs = qs.filter(**{f'{date_field}__date__gte': d_from})
+            except ValueError:
+                pass
+        if date_to:
+            try:
+                d_to = timezone.datetime.strptime(date_to, '%Y-%m-%d').date()
+                qs = qs.filter(**{f'{date_field}__date__lte': d_to})
+            except ValueError:
+                pass
+
     if q:
         qs = qs.filter(
             Q(full_name__icontains=q)
@@ -138,32 +219,491 @@ def verify_details_list(request):
     page_obj = paginator.get_page(request.GET.get('page'))
 
     colleges = (
-        StudentApplication.objects
+        base_qs
         .exclude(institution__isnull=True)
         .exclude(institution='')
         .values_list('institution', flat=True)
         .distinct()
         .order_by('institution')
     )
+    batch_codes = sorted(set(
+        base_qs
+        .exclude(batch_code__isnull=True)
+        .exclude(batch_code='')
+        .values_list('batch_code', flat=True)
+        .distinct()
+    ))
+
+    filter_params = {
+        'tab': active_tab,
+        'college': college,
+        'education_level': edu_level,
+        'education_branch': edu_branch,
+        'year_of_study': year_study,
+        'verification_status': v_status,
+        'q': q,
+        'program': program_id,
+        'training_partner': training_partner_id,
+        'batch_code': batch_code,
+        'age_group': age_group,
+        'date_range': date_range,
+        'date_from': date_from,
+        'date_to': date_to,
+    }
+    query_string = urlencode({k: v for k, v in filter_params.items() if v})
 
     context = {
         'page_obj': page_obj,
+        'active_tab': active_tab,
+        'submitted_count': submitted_count,
+        'draft_count': draft_count,
+        'has_pending_submitted': has_pending_submitted,
         'colleges': colleges,
+        'programs': Program.objects.filter(is_active=True).order_by('name'),
+        'training_partners': TrainingPartner.objects.filter(is_active=True).order_by('name'),
+        'batch_codes': batch_codes,
         'education_config': EDUCATION_CONFIG,
-        'filters': {
-            'college': college,
-            'education_level': edu_level,
-            'education_branch': edu_branch,
-            'year_of_study': year_study,
-            'verification_status': v_status,
-            'q': q,
-        },
+        'doc_type_labels': DOC_TYPE_LABELS,
+        'query_string': query_string,
+        'filters': filter_params,
     }
     return render(request, 'dashboard/verify_details_list.html', context)
 
 
 @login_required
-@user_passes_test(_staff_check)
+@user_passes_test(_staff_or_nodal_check)
+@require_POST
+def verify_details_bulk_action(request):
+    """Execute bulk operations on selected StudentApplications from /dashboard/verify-details/."""
+    import csv
+    import io
+    import zipfile
+    from django.http import HttpResponse
+    from django.urls import reverse
+    from masterdata.models import ApplicationStatus
+
+    next_url = (request.POST.get('next') or '').strip()
+    if not next_url.startswith('/dashboard/verify-details/'):
+        next_url = reverse('verify_details_list')
+
+    raw_ids = request.POST.getlist('selected_ids')
+    if not raw_ids:
+        csv_ids = (request.POST.get('selected_ids_csv') or '').strip()
+        if csv_ids:
+            raw_ids = [x.strip() for x in csv_ids.split(',') if x.strip()]
+    selected_ids = []
+    for val in raw_ids:
+        try:
+            selected_ids.append(int(val))
+        except (TypeError, ValueError):
+            pass
+
+    if not selected_ids:
+        messages.warning(request, 'Please select at least one student application.')
+        return redirect(next_url)
+
+    role, assigned_inst = _get_user_role_and_institution(request.user)
+    qs = StudentApplication.objects.filter(id__in=selected_ids, is_archived=False)
+    qs = _scope_applications_for_user(qs, role, assigned_inst)
+    apps = list(
+        qs.select_related(
+            'status', 'program_opting', 'training_partner', 'state', 'district',
+            'community', 'religion', 'marital_status', 'ex_serviceman',
+            'occupation', 'qualification',
+        )
+        .prefetch_related('document_verifications', 'documents')
+    )
+    if not apps:
+        messages.warning(request, 'No accessible applications found for the selected IDs.')
+        return redirect(next_url)
+
+    action = (request.POST.get('action') or '').strip()
+    now = timezone.now()
+
+    if action == 'mark_verified':
+        updated_apps = 0
+        skipped_apps = 0
+        for app in apps:
+            docs = get_application_documents(app)
+            if not docs:
+                skipped_apps += 1
+                continue
+            verif_ids = [d['verification'].id for d in docs]
+            DocumentVerification.objects.filter(id__in=verif_ids).update(
+                status='verified',
+                verified_by=request.user,
+                verified_at=now,
+            )
+            updated_apps += 1
+        msg = f'Marked all documents Verified for {updated_apps} application(s).'
+        if skipped_apps:
+            msg += f' Skipped {skipped_apps} with no uploaded documents.'
+        messages.success(request, msg)
+        return redirect(next_url)
+
+    if action == 'mark_pending':
+        updated_apps = 0
+        skipped_apps = 0
+        for app in apps:
+            verifs = list(app.document_verifications.all())
+            if not verifs:
+                skipped_apps += 1
+                continue
+            DocumentVerification.objects.filter(application=app).update(
+                status='pending',
+                verified_by=None,
+                verified_at=None,
+            )
+            updated_apps += 1
+        msg = f'Reset document verification to Pending for {updated_apps} application(s).'
+        if skipped_apps:
+            msg += f' Skipped {skipped_apps} with no uploaded documents.'
+        messages.success(request, msg)
+        return redirect(next_url)
+
+    if action == 'request_reupload':
+        target_doc = (request.POST.get('doc_type') or 'all_pending').strip()
+        reason = (request.POST.get('reason') or '').strip()
+        from dashboard.correction_views import send_correction_email
+        sent_count = 0
+        skipped_count = 0
+        for app in apps:
+            if not app.email:
+                skipped_count += 1
+                continue
+            if target_doc == 'all_pending':
+                target_verifs = [
+                    v for v in app.document_verifications.all()
+                    if v.status in ('pending', 'not_verified')
+                ]
+                if not target_verifs:
+                    skipped_count += 1
+                    continue
+                for v in target_verifs:
+                    cr = DocumentCorrectionRequest.objects.create(
+                        application=app,
+                        document_type=v.document_type,
+                        document_label=v.document_label or DOC_TYPE_LABELS.get(v.document_type, v.document_type),
+                        reason=reason,
+                        requested_by=request.user,
+                        requested_by_role=role or 'admin',
+                    )
+                    try:
+                        send_correction_email(request, cr)
+                    except Exception:
+                        pass
+                sent_count += 1
+            else:
+                label = DOC_TYPE_LABELS.get(target_doc, target_doc.replace('_', ' ').title())
+                cr = DocumentCorrectionRequest.objects.create(
+                    application=app,
+                    document_type=target_doc,
+                    document_label=label,
+                    reason=reason,
+                    requested_by=request.user,
+                    requested_by_role=role or 'admin',
+                )
+                try:
+                    send_correction_email(request, cr)
+                except Exception:
+                    pass
+                sent_count += 1
+        msg = f'Sent re-upload request(s) for {sent_count} application(s).'
+        if skipped_count:
+            msg += f' Skipped {skipped_count} (missing email or no matching documents).'
+        messages.success(request, msg)
+        return redirect(next_url)
+
+    if action == 'assign_batch':
+        batch_code = (request.POST.get('batch_code') or '').strip()
+        if not batch_code:
+            messages.warning(request, 'Please enter a Batch Code.')
+            return redirect(next_url)
+        count = qs.update(batch_code=batch_code)
+        messages.success(request, f'Assigned batch code "{batch_code}" to {count} application(s).')
+        return redirect(next_url)
+
+    if action == 'update_status':
+        target_status = (request.POST.get('target_status') or '').strip().upper()
+        if target_status not in ('SUBMITTED', 'INCOMPLETE'):
+            messages.warning(request, 'Invalid target status.')
+            return redirect(next_url)
+        status_obj, _ = ApplicationStatus.objects.get_or_create(
+            code=target_status,
+            defaults={'name': 'Submitted' if target_status == 'SUBMITTED' else 'Incomplete'},
+        )
+        updated = 0
+        for app in apps:
+            app.status = status_obj
+            update_fields = ['status']
+            if target_status == 'SUBMITTED' and not app.submitted_at:
+                app.submitted_at = now
+                update_fields.append('submitted_at')
+            app.save(update_fields=update_fields)
+            updated += 1
+        messages.success(request, f'Updated status to {status_obj.name} for {updated} application(s).')
+        return redirect(next_url)
+
+    if action in ('download_compressed', 'download_original'):
+        buf = io.BytesIO()
+        files_added = 0
+        use_compressed = (action == 'download_compressed')
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for app in apps:
+                folder = (app.application_number or app.aadhaar_number or f'app_{app.id}').strip()
+                for doc in app.documents.all():
+                    file_field = (doc.compressed_file or doc.original_file) if use_compressed else (doc.original_file or doc.compressed_file)
+                    if not file_field or not getattr(file_field, 'name', ''):
+                        continue
+                    try:
+                        with file_field.open('rb') as fh:
+                            arc_name = f'{folder}/{os.path.basename(file_field.name)}'
+                            zf.writestr(arc_name, fh.read())
+                            files_added += 1
+                    except Exception:
+                        continue
+        if files_added == 0:
+            messages.warning(request, 'No downloadable documents found for the selected applications.')
+            return redirect(next_url)
+        buf.seek(0)
+        suffix = 'compressed' if use_compressed else 'original'
+        response = HttpResponse(buf.getvalue(), content_type='application/zip')
+        response['Content-Disposition'] = f'attachment; filename="verify_documents_{suffix}_{timezone.localtime(now).strftime("%Y%m%d_%H%M")}.zip"'
+        return response
+
+    if action in ('export_csv', 'export_excel'):
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment
+        from openpyxl.utils import get_column_letter
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = 'Selected Students'
+
+        doc_slots = [
+            ('aadhaar', 'Aadhaar Card'),
+            ('passport_photo', 'Passport Size Photograph'),
+            ('signature', 'Signature'),
+            ('left_thumb', 'Thumb Impression'),
+            ('father_signature', "Father's / Guardian's Signature"),
+            ('community_certificate', 'Caste / Category Certificate'),
+            ('abc_id', 'ABC ID Document'),
+            ('additional_documents', 'Other / Additional Documents'),
+            ('parent_guardian_identity_proof', 'Guardian Consent ID Proof'),
+        ]
+
+        headers = [
+            # 1. Application Metadata & Quick Links
+            'Application No / ID', 'Application Status', 'Submission Date (IST)',
+            'Created / Draft Date (IST)', 'Last Updated Date (IST)', 'Admin Verify Page URL',
+            # 2. Personal Details
+            'Full Name (as per Aadhaar)', 'Date of Birth (as per Aadhaar)', 'Age',
+            'Gender', "Father's Name (as per Aadhaar)", "Mother's Name (as per Aadhaar)",
+            'Marital Status', 'Category / Caste', 'Religion', 'Nationality',
+            'Ex-Service Man', 'Physically Handicapped (PwD)', 'Annual Income', 'Occupation',
+            'Minor (< 18)', 'Minor Consent Relation', 'Minor Consent Provider Name',
+            'Minor Consent Auth Mode', 'Minor Consent Auth ID',
+            # 3. Contact Details
+            'Mobile Number', 'Alternate Phone Number', 'Email Address', 'Aadhaar Number',
+            'Complete Address', 'State', 'District', 'Pincode',
+            # 4. Educational Details
+            'Name of the Program Opting', 'Applying Qualification',
+            'Name of Educational Institution (College)', 'Education Level / Qualification',
+            'Stream / Branch', 'Year of Study', 'Mode of Qualification',
+            'Completion Status', 'Percentage (%)', 'Year of Passing',
+            'Training Partner / ATC', 'Batch Code', 'Hall Ticket Number',
+            'ABC ID (APAAR ID)', 'NIELIT Registration Number',
+            # 5. Document Verification Summary
+            'Total Uploaded Docs', 'Verified Docs Count', 'Pending Docs Count',
+            'Rejected Docs Count', 'Overall Verification Status',
+        ]
+        for _, label in doc_slots:
+            headers.append(f'{label} URL')
+            headers.append(f'{label} Status')
+
+        ws.append(headers)
+
+        header_fill = PatternFill(start_color='1E3A8A', end_color='1E3A8A', fill_type='solid')
+        header_font = Font(color='FFFFFF', bold=True, size=10)
+        link_font = Font(color='2563EB', underline='single')
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(vertical='center', wrap_text=True)
+
+        ws.row_dimensions[1].height = 28
+        ws.freeze_panes = 'A2'
+
+        text_id_cols = {
+            headers.index('Mobile Number') + 1,
+            headers.index('Alternate Phone Number') + 1,
+            headers.index('Aadhaar Number') + 1,
+            headers.index('Pincode') + 1,
+            headers.index('ABC ID (APAAR ID)') + 1,
+        }
+        today_ist = timezone.localdate()
+
+        def _fmt_dt(dt):
+            return timezone.localtime(dt).strftime('%Y-%m-%d %H:%M:%S') if dt else '—'
+
+        for row_idx, app in enumerate(apps, start=2):
+            age_val = '—'
+            minor_flag = 'No'
+            if app.dob:
+                age_num = today_ist.year - app.dob.year - (
+                    (today_ist.month, today_ist.day) < (app.dob.month, app.dob.day)
+                )
+                age_val = age_num
+                minor_flag = 'Yes' if age_num < 18 else 'No'
+
+            verifs_map = {v.document_type: v for v in app.document_verifications.all()}
+            docs_map = {}
+            for d in app.documents.all():
+                key = (d.doc_type or '').strip().lower()
+                if key and key not in docs_map:
+                    docs_map[key] = d
+
+            verifs = list(verifs_map.values())
+            total = len(verifs)
+            verified_c = sum(1 for v in verifs if v.status == 'verified')
+            pending_c = sum(1 for v in verifs if v.status == 'pending')
+            rejected_c = sum(1 for v in verifs if v.status == 'not_verified')
+            if rejected_c > 0:
+                overall = 'Has Rejected'
+            elif total > 0 and verified_c == total:
+                overall = 'Verified'
+            elif total == 0:
+                overall = 'No Docs'
+            else:
+                overall = 'Pending'
+
+            verify_url = request.build_absolute_uri(
+                reverse('verify_details_student', args=[app.id])
+            )
+
+            row_vals = [
+                app.application_number or str(app.id),
+                app.status.name if app.status else 'Draft',
+                _fmt_dt(app.submitted_at),
+                _fmt_dt(app.submission_date),
+                _fmt_dt(app.last_updated),
+                verify_url,
+                app.full_name or '—',
+                app.dob.strftime('%Y-%m-%d') if app.dob else '—',
+                age_val,
+                app.get_gender_display() if hasattr(app, 'get_gender_display') and app.gender else (app.gender or '—'),
+                app.father_name or '—',
+                app.mother_name or '—',
+                str(app.marital_status) if app.marital_status else '—',
+                str(app.community) if app.community else '—',
+                str(app.religion) if app.religion else '—',
+                app.nationality or '—',
+                str(app.ex_serviceman) if app.ex_serviceman else '—',
+                app.physically_handicapped or '—',
+                app.annual_income if app.annual_income not in (None, '') else '—',
+                str(app.occupation) if app.occupation else '—',
+                minor_flag,
+                app.parent_consent_relation or '—',
+                app.parent_consent_provider_name or '—',
+                app.parent_consent_auth_mode or '—',
+                app.parent_consent_auth_id or '—',
+                str(app.mobile_number or '—'),
+                str(app.alternative_mobile or '—'),
+                app.email or '—',
+                str(app.aadhaar_number or '—'),
+                app.communication_address or '—',
+                str(app.state) if app.state else '—',
+                str(app.district) if app.district else '—',
+                str(app.pincode or '—'),
+                app.program_opting.name if app.program_opting else '—',
+                app.applying_qualification or '—',
+                app.institution or '—',
+                EDUCATION_CONFIG.get(app.education_level or '', {}).get('label', app.education_level or '—'),
+                app.education_branch or '—',
+                app.year_of_study if app.year_of_study not in (None, '') else '—',
+                app.mode_of_qualification or '—',
+                app.completion_status or '—',
+                app.percentage if app.percentage not in (None, '') else '—',
+                app.year_of_passing if app.year_of_passing not in (None, '') else '—',
+                app.training_partner.name if app.training_partner else '—',
+                app.batch_code or '—',
+                app.hall_ticket_number or '—',
+                str(app.abc_id or '—'),
+                app.nielit_registration_number or '—',
+                total,
+                verified_c,
+                pending_c,
+                rejected_c,
+                overall,
+            ]
+
+            hyperlink_cols = [(6, verify_url)]
+            for key, _ in doc_slots:
+                doc_obj = docs_map.get(key)
+                file_field = (doc_obj.original_file or doc_obj.compressed_file) if doc_obj else None
+                doc_url = ''
+                if file_field and getattr(file_field, 'name', ''):
+                    try:
+                        doc_url = request.build_absolute_uri(file_field.url)
+                    except Exception:
+                        doc_url = ''
+                verif_obj = verifs_map.get(key)
+                doc_status = verif_obj.get_status_display() if (verif_obj and hasattr(verif_obj, 'get_status_display')) else (verif_obj.status.title() if verif_obj else '—')
+                col_num = len(row_vals) + 1
+                row_vals.append(doc_url or '—')
+                if doc_url:
+                    hyperlink_cols.append((col_num, doc_url))
+                row_vals.append(doc_status if doc_url else '—')
+
+            ws.append(row_vals)
+
+            for c_idx in text_id_cols:
+                cell = ws.cell(row=row_idx, column=c_idx)
+                cell.number_format = '@'
+
+            for c_idx, url_val in hyperlink_cols:
+                cell = ws.cell(row=row_idx, column=c_idx)
+                cell.hyperlink = url_val
+                cell.font = link_font
+
+        ws.auto_filter.ref = f'A1:{get_column_letter(len(headers))}{len(apps) + 1}'
+
+        for col_idx in range(1, len(headers) + 1):
+            col_letter = get_column_letter(col_idx)
+            max_len = len(str(headers[col_idx - 1]))
+            for r_idx in range(2, min(len(apps) + 2, 102)):
+                val = ws.cell(row=r_idx, column=col_idx).value
+                if val is not None:
+                    max_len = max(max_len, len(str(val)))
+            ws.column_dimensions[col_letter].width = min(max(max_len + 3, 12), 45)
+
+        out = io.BytesIO()
+        wb.save(out)
+        out.seek(0)
+        date_str = timezone.localtime(now).strftime('%Y-%m-%d')
+        response = HttpResponse(
+            out.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = f'attachment; filename="CSC_Selected_Students_{date_str}.xlsx"'
+        return response
+
+    if action == 'delete':
+        if role != 'admin':
+            messages.error(request, 'Only Admin users can delete applications.')
+            return redirect(next_url)
+        count = len(apps)
+        qs.delete()
+        messages.success(request, f'Deleted {count} application(s).')
+        return redirect(next_url)
+
+    messages.warning(request, f'Unknown bulk action: {action}')
+    return redirect(next_url)
+
+
+@login_required
+@user_passes_test(_staff_or_nodal_check)
 def verify_details_student(request, application_id):
     app = get_object_or_404(
         StudentApplication.objects.select_related(
@@ -173,6 +713,7 @@ def verify_details_student(request, application_id):
         ),
         id=application_id,
     )
+    _ensure_application_access(request.user, app)
     documents = get_application_documents(app)
     minor_flag = is_minor(app.dob)
     age_years = None
@@ -186,6 +727,9 @@ def verify_details_student(request, application_id):
             applying_qual_labels.setdefault(opt['value'], opt['label'])
 
     edu_cfg = EDUCATION_CONFIG.get(app.education_level or '', {})
+    correction_history = DocumentCorrectionRequest.objects.filter(application=app).select_related(
+        'requested_by', 'reviewed_by'
+    ).prefetch_related('notifications')
     context = {
         'app': app,
         'documents': documents,
@@ -193,15 +737,18 @@ def verify_details_student(request, application_id):
         'age_years': age_years,
         'education_level_label': edu_cfg.get('label', app.education_level or '—'),
         'applying_qualification_label': applying_qual_labels.get(app.applying_qualification, app.applying_qualification or '—'),
+        'correction_history': correction_history,
+        'doc_type_labels': DOC_TYPE_LABELS,
     }
     return render(request, 'dashboard/verify_details_student.html', context)
 
 
 @login_required
-@user_passes_test(_staff_check)
+@user_passes_test(_staff_or_nodal_check)
 @require_POST
 def save_single_document(request, application_id):
     app = get_object_or_404(StudentApplication, id=application_id)
+    _ensure_application_access(request.user, app)
     doc_type = (request.POST.get('document_type') or '').strip().lower()
     status = (request.POST.get('status') or '').strip()
     remark = (request.POST.get('remark') or '').strip()
@@ -227,10 +774,11 @@ def save_single_document(request, application_id):
 
 
 @login_required
-@user_passes_test(_staff_check)
+@user_passes_test(_staff_or_nodal_check)
 @require_POST
 def save_all_documents(request, application_id):
     app = get_object_or_404(StudentApplication, id=application_id)
+    _ensure_application_access(request.user, app)
     documents = get_application_documents(app)
 
     updates = []
