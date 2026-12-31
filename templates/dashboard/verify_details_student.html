@@ -65,6 +65,66 @@
         color: #94a3b8;
         font-weight: 400;
     }
+    .doc-action-panel {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+    .doc-action-panel--reupload {
+        border-top: 4px solid #f59e0b;
+    }
+    .doc-action-panel--upload {
+        border-top: 4px solid #2563eb;
+    }
+    .doc-action-panel-header {
+        padding: 0.9rem 1.15rem 0.75rem;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .doc-action-panel--reupload .doc-action-panel-header {
+        background: #fffbeb;
+    }
+    .doc-action-panel--upload .doc-action-panel-header {
+        background: #eff6ff;
+    }
+    .doc-action-panel-title {
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0 0 0.2rem;
+    }
+    .doc-action-panel-helper {
+        font-size: 0.8125rem;
+        color: #475569;
+        margin: 0;
+    }
+    .doc-action-panel-form {
+        padding: 1.15rem;
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+    .doc-action-panel-form .form-control,
+    .doc-action-panel-form .form-select {
+        border-radius: 8px;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.9rem;
+    }
+    .doc-action-panel-form select.form-select,
+    .doc-action-panel-form input.form-control {
+        min-height: 40px;
+    }
+    .doc-action-panel-form .form-label {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 0.35rem;
+    }
 </style>
 <div class="container-fluid py-4 pb-5">
     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -251,6 +311,117 @@
         </div>
         {% endif %}
     </form>
+
+    <!-- Request Document Re-upload & Upload on Behalf -->
+    <div class="card shadow-sm border-0 mt-4">
+        <div class="card-header bg-light fw-bold d-flex justify-content-between align-items-center">
+            <span>Request Document Re-upload / Upload on Behalf</span>
+            <a href="{% url 'correction_dashboard' %}" class="btn btn-sm btn-outline-primary">Corrections Dashboard</a>
+        </div>
+        <div class="card-body p-4">
+            <div class="row g-4 align-items-stretch">
+                <div class="col-lg-6">
+                    <div class="doc-action-panel doc-action-panel--reupload">
+                        <div class="doc-action-panel-header">
+                            <h6 class="doc-action-panel-title">Request Re-upload (Emails Student)</h6>
+                            <p class="doc-action-panel-helper">Send an email link asking the student to re-upload a corrected file.</p>
+                        </div>
+                        <form method="post" action="{% url 'request_document_reupload' app.id %}" class="doc-action-panel-form">
+                            {% csrf_token %}
+                            <div>
+                                <div class="mb-3">
+                                    <label class="form-label">Select Document *</label>
+                                    <select name="document_type" class="form-select" required>
+                                        <option value="">-- Select Document --</option>
+                                        {% for doc in documents %}
+                                        <option value="{{ doc.document_type }}">{{ doc.label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="mb-0">
+                                    <label class="form-label">Reason for Re-upload (Optional)</label>
+                                    <textarea name="reason" class="form-control" rows="4" placeholder="e.g. Uploaded wrong document. Kindly upload a clear copy of your Aadhaar Card."></textarea>
+                                </div>
+                            </div>
+                            <div class="pt-1">
+                                <button type="submit" class="btn btn-warning fw-semibold w-100">Send Re-upload Request</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="doc-action-panel doc-action-panel--upload">
+                        <div class="doc-action-panel-header">
+                            <h6 class="doc-action-panel-title">Upload Replacement on Behalf</h6>
+                            <p class="doc-action-panel-helper">Admin action: directly replace the student's document now.</p>
+                        </div>
+                        <form method="post" action="{% url 'upload_on_behalf' app.id %}" enctype="multipart/form-data" class="doc-action-panel-form">
+                            {% csrf_token %}
+                            <div>
+                                <div class="mb-3">
+                                    <label class="form-label">Select Document *</label>
+                                    <select name="document_type" class="form-select" required>
+                                        <option value="">-- Select Document --</option>
+                                        {% for k, v in doc_type_labels.items %}
+                                        <option value="{{ k }}">{{ v }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Replacement File (PDF/JPG/PNG, max 2 MB) *</label>
+                                    <input type="file" name="replacement_file" class="form-control" accept=".pdf,.jpg,.jpeg,.png" required>
+                                </div>
+                                <div class="mb-0">
+                                    <label class="form-label">Note / remarks (optional)</label>
+                                    <input type="text" name="reason" class="form-control" placeholder="e.g. Replaced with verified copy received via email">
+                                </div>
+                            </div>
+                            <div class="pt-1">
+                                <button type="submit" class="btn btn-primary fw-semibold w-100">Upload Replacement</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            {% if correction_history %}
+            <hr class="my-4">
+            <h6 class="fw-bold mb-2">Document Correction History</h6>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Document</th>
+                            <th>Reason</th>
+                            <th>Status</th>
+                            <th>Requested By</th>
+                            <th>Date</th>
+                            <th>Replacement</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ch in correction_history %}
+                        <tr>
+                            <td class="fw-semibold">{{ ch.document_label }}</td>
+                            <td>{{ ch.reason|default:"—" }}</td>
+                            <td>{{ ch.get_status_display }}</td>
+                            <td>{{ ch.requested_by|default:"—" }} ({{ ch.requested_by_role }})</td>
+                            <td>{{ ch.created_at|date:"d M Y H:i" }}</td>
+                            <td>
+                                {% if ch.replacement_file %}
+                                    <a href="{{ ch.replacement_file.url }}" target="_blank" rel="noopener">View File</a>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
 </div>
 {% endblock %}
 
