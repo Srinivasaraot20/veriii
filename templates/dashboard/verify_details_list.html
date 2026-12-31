@@ -170,6 +170,16 @@
                     </select>
                 </div>
                 <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Assigned To</label>
+                    <select name="assigned_to" class="form-select">
+                        <option value="">All</option>
+                        <option value="unassigned" {% if filters.assigned_to == 'unassigned' %}selected{% endif %}>Unassigned</option>
+                        {% for su in staff_users %}
+                        <option value="{{ su.id }}" {% if filters.assigned_to == su.id|stringformat:"s" %}selected{% endif %}>{{ su.display_label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
                     <label class="form-label fw-semibold small">Age Group</label>
                     <select name="age_group" class="form-select">
                         <option value="">All</option>
@@ -233,8 +243,8 @@
                     <li><button type="button" class="dropdown-item js-bulk-trigger" data-action="mark_pending" data-confirm="Reset document verification statuses back to Pending for the selected application(s)?"><i class="bi bi-arrow-counterclockwise text-warning me-2"></i>Mark All Documents Pending</button></li>
                     <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#bulkReuploadModal"><i class="bi bi-envelope text-primary me-2"></i>Request Document Re-upload</button></li>
                     <li><hr class="dropdown-divider"></li>
-                    <li><h6 class="dropdown-header">Application &amp; Batch</h6></li>
-                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#bulkBatchModal"><i class="bi bi-collection me-2"></i>Assign Batch Code</button></li>
+                    <li><h6 class="dropdown-header">Assignment &amp; Status</h6></li>
+                    <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#bulkAssignUserModal"><i class="bi bi-person-check me-2"></i>Assign to User / Role</button></li>
                     <li><button type="button" class="dropdown-item js-bulk-trigger" data-action="update_status" data-status="SUBMITTED" data-confirm="Update selected application(s) status to Submitted?"><i class="bi bi-send-check text-success me-2"></i>Set Status: Submitted</button></li>
                     <li><button type="button" class="dropdown-item js-bulk-trigger" data-action="update_status" data-status="INCOMPLETE" data-confirm="Update selected application(s) status to Draft (Incomplete)?"><i class="bi bi-file-earmark text-secondary me-2"></i>Set Status: Draft</button></li>
                     <li><hr class="dropdown-divider"></li>
@@ -256,6 +266,8 @@
         <input type="hidden" name="selected_ids_csv" id="bulkSelectedIdsCsv" value="">
         <input type="hidden" name="target_status" id="bulkTargetStatusInput" value="">
         <input type="hidden" name="batch_code" id="bulkBatchCodeInput" value="">
+        <input type="hidden" name="assigned_to" id="bulkAssignedToInput" value="">
+        <input type="hidden" name="assignment_note" id="bulkAssignmentNoteInput" value="">
         <input type="hidden" name="doc_type" id="bulkDocTypeInput" value="">
         <input type="hidden" name="reason" id="bulkReasonInput" value="">
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
@@ -276,6 +288,7 @@
                         <th>Education Level</th>
                         <th>Stream / Branch</th>
                         <th>Year</th>
+                        <th>Assigned To</th>
                         <th>Verification Summary</th>
                     </tr>
                 </thead>
@@ -296,6 +309,13 @@
                         <td>{{ row.app.education_branch|default:"—" }}</td>
                         <td>{{ row.app.year_of_study|default:"—" }}</td>
                         <td>
+                            {% if row.app.assigned_to %}
+                                <span class="badge bg-info text-dark">{{ row.app.assigned_to.get_full_name|default:row.app.assigned_to.username }}</span>
+                            {% else %}
+                                <span class="badge bg-light text-muted border">Unassigned</span>
+                            {% endif %}
+                        </td>
+                        <td>
                             {% if row.total_docs == 0 %}
                                 <span class="badge bg-secondary">No Docs</span>
                             {% else %}
@@ -311,7 +331,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="8" class="text-center text-muted py-4">No {{ active_tab }} applications match the selected filters.</td>
+                        <td colspan="9" class="text-center text-muted py-4">No {{ active_tab }} applications match the selected filters.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -391,26 +411,33 @@
     </div>
 </div>
 
-<!-- Bulk Assign Batch Code Modal -->
-<div class="modal fade" id="bulkBatchModal" tabindex="-1" aria-hidden="true">
+<!-- Bulk Assign to User / Role Modal -->
+<div class="modal fade" id="bulkAssignUserModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Assign Batch Code</h5>
+                <h5 class="modal-title fw-bold"><i class="bi bi-person-check me-2"></i>Assign to User / Role</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <label for="modalBatchCode" class="form-label fw-semibold small">Batch Code *</label>
-                <input type="text" id="modalBatchCode" class="form-control" list="existingBatchCodes" placeholder="e.g. BATCH-CSC-2026-01">
-                <datalist id="existingBatchCodes">
-                    {% for bc in batch_codes %}
-                    <option value="{{ bc }}"></option>
-                    {% endfor %}
-                </datalist>
+                <p class="small text-muted mb-3">Assign <strong id="assignModalSelectedCount">0</strong> selected application(s) to a staff member.</p>
+                <div class="mb-3">
+                    <label for="modalAssignUser" class="form-label fw-semibold small">Select Staff / User *</label>
+                    <select id="modalAssignUser" class="form-select">
+                        <option value="">-- Select Staff User --</option>
+                        {% for su in staff_users %}
+                        <option value="{{ su.id }}">{{ su.display_label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="modalAssignmentNote" class="form-label fw-semibold small">Assignment Note / Remarks (Optional)</label>
+                    <textarea id="modalAssignmentNote" class="form-control" rows="2" placeholder="Optional instructions or remarks..."></textarea>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-primary fw-semibold" id="bulkBatchSubmitBtn">Assign Batch</button>
+                <button type="button" class="btn btn-primary fw-semibold" id="bulkAssignUserSubmitBtn">Assign Applications</button>
             </div>
         </div>
     </div>
@@ -523,16 +550,27 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    var batchBtn = document.getElementById('bulkBatchSubmitBtn');
-    if (batchBtn) {
-        batchBtn.addEventListener('click', function() {
-            var val = (document.getElementById('modalBatchCode').value || '').trim();
+    var assignUserModalEl = document.getElementById('bulkAssignUserModal');
+    if (assignUserModalEl) {
+        assignUserModalEl.addEventListener('show.bs.modal', function() {
+            var countEl = document.getElementById('assignModalSelectedCount');
+            if (countEl) countEl.textContent = getSelectedIds().length;
+        });
+    }
+
+    var assignUserBtn = document.getElementById('bulkAssignUserSubmitBtn');
+    if (assignUserBtn) {
+        assignUserBtn.addEventListener('click', function() {
+            var userEl = document.getElementById('modalAssignUser');
+            var noteEl = document.getElementById('modalAssignmentNote');
+            var val = (userEl && userEl.value || '').trim();
             if (!val) {
-                document.getElementById('modalBatchCode').focus();
+                if (userEl) userEl.focus();
                 return;
             }
-            batchCodeInput.value = val;
-            submitBulk('assign_batch');
+            document.getElementById('bulkAssignedToInput').value = val;
+            document.getElementById('bulkAssignmentNoteInput').value = (noteEl && noteEl.value || '').trim();
+            submitBulk('assign_user');
         });
     }
 });

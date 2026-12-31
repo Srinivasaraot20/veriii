@@ -1,8 +1,10 @@
 from django.contrib import admin
 from .models import (
-    Country, State, District, Religion, MaritalStatus, ExServiceStatus, 
+    Country, State, District, Religion, MaritalStatus, ExServiceStatus,
     Community, Occupation, Qualification, YearOfStudy, Program, ApplicationStatus,
-    EducationalInstitution
+    VerificationStatus, TrainingPartner, BatchCode, EducationalInstitution,
+    Gender, PhysicallyHandicappedOption, ApplyingQualification,
+    QualificationStream, ModeOfQualification, CompletionStatus, YearOfPassing,
 )
 
 class MasterBaseAdmin(admin.ModelAdmin):
@@ -10,7 +12,7 @@ class MasterBaseAdmin(admin.ModelAdmin):
     list_editable = ('display_order', 'is_active')
     list_filter = ('is_active',)
     search_fields = ('name',)
-    ordering = ('display_order', 'id')
+    ordering = ('display_order', 'name')
     actions = ['make_active', 'make_inactive']
 
     def get_urls(self):
@@ -161,3 +163,65 @@ class ApplicationStatusAdmin(MasterBaseAdmin):
 class EducationalInstitutionAdmin(MasterBaseAdmin):
     list_display = ('name', 'display_order', 'is_active', 'created_at', 'updated_at')
     search_fields = ('name',)
+
+
+@admin.register(VerificationStatus)
+class VerificationStatusAdmin(MasterBaseAdmin):
+    list_display = ('name', 'code', 'display_order', 'is_active')
+    search_fields = ('name', 'code')
+
+
+@admin.register(TrainingPartner)
+class TrainingPartnerAdmin(MasterBaseAdmin):
+    list_display = ('name', 'code', 'display_order', 'is_active')
+    search_fields = ('name', 'code')
+
+
+@admin.register(BatchCode)
+class BatchCodeAdmin(MasterBaseAdmin):
+    list_display = ('code', 'training_partner', 'display_order', 'is_active')
+    list_filter = ('training_partner', 'is_active')
+    search_fields = ('code', 'training_partner__name')
+    ordering = ('display_order', 'code')
+
+
+@admin.register(Gender)
+class GenderAdmin(MasterBaseAdmin):
+    list_display = ('name', 'short_name', 'display_order', 'is_active')
+    search_fields = ('name', 'short_name')
+
+
+@admin.register(PhysicallyHandicappedOption)
+class PhysicallyHandicappedOptionAdmin(MasterBaseAdmin):
+    pass
+
+
+@admin.register(ApplyingQualification)
+class ApplyingQualificationAdmin(MasterBaseAdmin):
+    list_display = ('name', 'program', 'value', 'display_order', 'is_active')
+    list_filter = ('program', 'is_active')
+    search_fields = ('name', 'value', 'program__name')
+
+
+@admin.register(QualificationStream)
+class QualificationStreamAdmin(MasterBaseAdmin):
+    list_display = ('name', 'education_level', 'qualification', 'display_order', 'is_active')
+    list_filter = ('education_level', 'qualification', 'is_active')
+    search_fields = ('name', 'education_level')
+
+
+@admin.register(ModeOfQualification)
+class ModeOfQualificationAdmin(MasterBaseAdmin):
+    pass
+
+
+@admin.register(CompletionStatus)
+class CompletionStatusAdmin(MasterBaseAdmin):
+    pass
+
+
+@admin.register(YearOfPassing)
+class YearOfPassingAdmin(MasterBaseAdmin):
+    list_display = ('year', 'name', 'display_order', 'is_active')
+    search_fields = ('year', 'name')
+    ordering = ('display_order', '-year')

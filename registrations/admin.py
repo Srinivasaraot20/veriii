@@ -1,15 +1,40 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.admin import SimpleListFilter
 from django.utils.html import format_html
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import render
+from django.urls import path
 from django.utils import timezone
 from .models import StudentApplication, UploadedDocument
+from .choices import (
+    GENDER_CHOICES,
+    NATIONALITY_CHOICES,
+    YES_NO_CHOICES,
+    MODE_OF_QUALIFICATION_CHOICES,
+    COMPLETION_STATUS_CHOICES,
+    EDUCATION_LEVEL_CHOICES,
+    YEAR_OF_STUDY_CHOICES,
+    RELATION_CHOICES,
+    AUTH_MODE_CHOICES,
+    get_all_applying_qualification_choices,
+    get_all_education_branch_choices,
+    get_year_of_passing_choices,
+    get_institution_choices,
+    ensure_choice_present,
+)
+from .constants import (
+    EDUCATION_CONFIG,
+    PROGRAM_APPLYING_QUALIFICATION_MAP,
+    QUALIFICATION_STREAM_COURSES,
+)
 from masterdata.models import (
     ApplicationStatus, VerificationStatus, TrainingPartner, BatchCode,
     Religion, MaritalStatus, Community, ExServiceStatus, Occupation,
-    Qualification, Program, State, District,
+    Qualification, Program, State, District, Country,
 )
 
 class UploadedDocumentInline(admin.TabularInline):
@@ -316,9 +341,201 @@ class DistrictFilter(GroupedFKFilter):
     fk_field = 'district'
 
 
+def _active_or_current_qs(model_cls, current_id=None, order_by=('display_order', 'id')):
+    """Return active masterdata rows plus the currently saved row (if inactive)."""
+    qs = model_cls.objects.filter(is_active=True)
+    if current_id:
+        qs = model_cls.objects.filter(Q(is_active=True) | Q(pk=current_id))
+    return qs.order_by(*order_by)
+
+
+class StudentApplicationAdminForm(forms.ModelForm):
+    """Admin ModelForm synced with /registration/ dropdowns, choices, and dependencies."""
+
+    gender = forms.ChoiceField(
+        required=False,
+        choices=[('', '---------'), *GENDER_CHOICES],
+    )
+    nationality = forms.ChoiceField(
+        required=False,
+        choices=[('', '---------'), *NATIONALITY_CHOICES],
+    )
+    physically_handicapped = forms.ChoiceField(
+        required=False,
+        choices=[('', '---------'), *YES_NO_CHOICES],
+    )
+    parent_consent_relation = forms.ChoiceField(
+        required=False,
+        label='Consent Relation',
+        choices=[('', '---------'), *RELATION_CHOICES],
+    )
+    parent_consent_auth_mode = forms.ChoiceField(
+        required=False,
+        label='Consent Provider Authentication Mode',
+        choices=[('', '---------'), *AUTH_MODE_CHOICES],
+    )
+    applying_qualification = forms.ChoiceField(
+        required=True,
+        choices=[('', '---------'), *get_all_applying_qualification_choices()],
+    )
+    education_level = forms.ChoiceField(
+        required=False,
+        label='Education Level / Qualification',
+        choices=[('', '---------'), *EDUCATION_LEVEL_CHOICES],
+    )
+    education_branch = forms.ChoiceField(
+        required=False,
+        label='Stream of Qualification',
+        choices=[('', '---------'), *get_all_education_branch_choices()],
+    )
+    year_of_study = forms.TypedChoiceField(
+        required=False,
+        label='Year of Study',
+        choices=[('', '---------'), *[(str(k), v) for k, v in YEAR_OF_STUDY_CHOICES]],
+        coerce=int,
+        empty_value=None,
+    )
+    institution = forms.ChoiceField(
+        required=False,
+        label='Name of Educational Institution',
+        choices=[('', '---------')],
+    )
+    other_institution = forms.CharField(
+        required=False,
+        max_length=200,
+        label='Other Institution Name',
+        help_text="Enter college name if 'Other' is selected above.",
+    )
+    mode_of_qualification = forms.ChoiceField(
+        required=True,
+        choices=[('', '---------'), *MODE_OF_QUALIFICATION_CHOICES],
+    )
+    completion_status = forms.ChoiceField(
+        required=True,
+        choices=[('', '---------'), *COMPLETION_STATUS_CHOICES],
+    )
+    year_of_passing = forms.TypedChoiceField(
+        required=False,
+        choices=[('', '---------'), *[(str(y), label) for y, label in get_year_of_passing_choices()]],
+        coerce=int,
+        empty_value=None,
+    )
+    batch_code = forms.ChoiceField(
+        required=False,
+        choices=[('', '---------')],
+    )
+
+    class Meta:
+        model = StudentApplication
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        instance = self.instance if self.instance and self.instance.pk else None
+
+        # Masterdata FK querysets (active rows + currently saved row if inactive)
+        fk_configs = [
+            ('marital_status', MaritalStatus, ('display_order', 'id')),
+            ('community', Community, ('display_order', 'id')),
+            ('religion', Religion, ('display_order', 'id')),
+            ('ex_serviceman', ExServiceStatus, ('display_order', 'id')),
+            ('occupation', Occupation, ('display_order', 'id')),
+            ('country', Country, ('display_order', 'id')),
+            ('state', State, ('display_order', 'id')),
+            ('program_opting', Program, ('display_order', 'id')),
+            ('qualification', Qualification, ('display_order', 'id')),
+            ('training_partner', TrainingPartner, ('display_order', 'id')),
+        ]
+        for field_name, model_cls, order_by in fk_configs:
+            if field_name in self.fields:
+                current_id = getattr(instance, f'{field_name}_id', None) if instance else None
+                self.fields[field_name].queryset = _active_or_current_qs(
+                    model_cls, current_id=current_id, order_by=order_by
+                )
+
+        # District filtered by selected/saved state (preserving saved district)
+        if 'district' in self.fields:
+            selected_state_id = None
+            if self.is_bound:
+                raw_state = self.data.get(self.add_prefix('state'))
+                if raw_state and str(raw_state).isdigit():
+                    selected_state_id = int(raw_state)
+            elif instance and instance.state_id:
+                selected_state_id = instance.state_id
+
+            current_district_id = instance.district_id if instance else None
+            if selected_state_id:
+                dist_qs = District.objects.filter(
+                    Q(state_id=selected_state_id, is_active=True)
+                    | (Q(pk=current_district_id) if current_district_id else Q(pk__isnull=True))
+                ).order_by('display_order', 'id')
+            else:
+                dist_qs = _active_or_current_qs(District, current_id=current_district_id)
+            self.fields['district'].queryset = dist_qs
+
+        # Institution choices + "Other" + preserved saved value
+        current_inst = None
+        if self.is_bound:
+            current_inst = self.data.get(self.add_prefix('institution'))
+            if current_inst == 'Other':
+                other_val = (self.data.get(self.add_prefix('other_institution')) or '').strip()
+                if other_val:
+                    current_inst = other_val
+        elif instance:
+            current_inst = instance.institution
+
+        inst_choices = get_institution_choices(current_inst)
+        self.fields['institution'].choices = [
+            ('', '---------'),
+            *inst_choices,
+            ('Other', 'Other (College not listed)'),
+        ]
+
+        # BatchCode choices + preserved saved value
+        batch_qs = BatchCode.objects.filter(is_active=True).order_by('code')
+        batch_choices = [('', '---------')] + [(b.code, b.code) for b in batch_qs]
+        saved_batch = instance.batch_code if instance else None
+        self.fields['batch_code'].choices = ensure_choice_present(batch_choices, saved_batch)
+
+        # Preserve any legacy/non-standard saved values on static ChoiceFields
+        if instance:
+            preserve_fields = [
+                'gender', 'nationality', 'physically_handicapped',
+                'parent_consent_relation', 'parent_consent_auth_mode',
+                'applying_qualification', 'education_level', 'education_branch',
+                'year_of_study', 'mode_of_qualification', 'completion_status',
+                'year_of_passing',
+            ]
+            for fname in preserve_fields:
+                if fname in self.fields:
+                    val = getattr(instance, fname, None)
+                    self.fields[fname].choices = ensure_choice_present(
+                        self.fields[fname].choices, val
+                    )
+
+        # Helpful CSS classes for Admin JS cascading & Select2 enhancement
+        searchable_fields = ('institution', 'education_branch', 'qualification', 'state', 'district')
+        for fname in searchable_fields:
+            if fname in self.fields:
+                existing_cls = self.fields[fname].widget.attrs.get('class', '')
+                self.fields[fname].widget.attrs['class'] = f'{existing_cls} admin-searchable-select'.strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        institution = (cleaned_data.get('institution') or '').strip()
+        other_inst = (cleaned_data.get('other_institution') or '').strip()
+        if institution == 'Other':
+            if not other_inst:
+                self.add_error('other_institution', 'Please enter the custom institution name.')
+            else:
+                cleaned_data['institution'] = other_inst
+        return cleaned_data
+
+
 @admin.register(StudentApplication)
 class StudentApplicationAdmin(admin.ModelAdmin):
-    list_select_related = ('status', 'verification_status', 'state', 'district', 'country', 'religion', 'marital_status', 'community', 'ex_serviceman', 'occupation', 'qualification', 'training_partner')
+    form = StudentApplicationAdminForm
+    list_select_related = ('status', 'verification_status', 'state', 'district', 'country', 'religion', 'marital_status', 'community', 'ex_serviceman', 'occupation', 'qualification', 'training_partner', 'assigned_to')
     list_per_page = 50
     
     list_display = (
@@ -327,18 +544,19 @@ class StudentApplicationAdmin(admin.ModelAdmin):
         'occupation_display', 'masked_aadhaar', 'mobile_number', 'alternative_mobile', 'email', 
         'country_display', 'state_display', 'district_display', 'pincode', 'institution_display', 'qualification_display', 
         'applying_qualification', 'registration_number', 'abc_id', 'hall_ticket_number', 
-        'submission_date', 'status_badge', 'verification_badge'
+        'submission_date', 'status_badge', 'verification_badge', 'assigned_to'
     )
     
     list_filter = (
         ApplicationStatusFilter, VerificationStatusFilter, SubmissionDateFilter, ArchiveFilter,
+        'assigned_to',
         GenderFilter, ReligionFilter, MaritalStatusFilter, CommunityFilter,
         ExServiceStatusFilter, OccupationFilter,
         QualificationFilter, ProgramFilter, InstitutionFilter, YearOfPassingFilter,
         StateFilter, DistrictFilter,
     )
     
-    autocomplete_fields = ('country', 'state', 'district')
+    autocomplete_fields = ('country',)
     
     search_fields = (
         'application_number', 'full_name', 'aadhaar_number', 'mobile_number', 
@@ -353,63 +571,122 @@ class StudentApplicationAdmin(admin.ModelAdmin):
     readonly_fields = (
         'application_number', 'submission_date', 'last_updated', 
         'ip_address', 'browser_info', 'ack_pdf_link', 'ack_png_link', 'ack_jpg_link',
-        'masked_parent_consent_auth_id',
+        'masked_parent_consent_auth_id', 'assigned_by', 'assigned_at',
     )
     
     fieldsets = (
-        ('System Information', {
-            'fields': (
-                ('application_number', 'status', 'verification_status'),
-                ('submission_date', 'last_updated'),
-                ('ip_address', 'browser_info'),
-            ),
-            'classes': ('collapse',)
-        }),
-        ('Verification Section', {
-            'fields': (
-                'remarks',
-            )
-        }),
-        ('Acknowledgement Files', {
-            'fields': ('ack_pdf_link', 'ack_png_link', 'ack_jpg_link'),
-            'description': "Server-generated acknowledgement card downloads."
-        }),
         ('Personal Details', {
             'fields': (
-                'full_name', 'father_name', 'mother_name', 
-                'dob', 'gender', 'marital_status', 
+                'full_name', 'father_name', 'mother_name',
+                'dob', 'gender', 'marital_status',
                 'religion', 'community', 'nationality',
                 'physically_handicapped', 'annual_income',
                 'occupation', 'ex_serviceman',
-                'aadhaar_number'
+                'aadhaar_number',
             )
         }),
-        ('Parent / Guardian Consent & Identity Verification', {
+        ('Minor Consent', {
             'fields': (
                 'parent_consent_relation',
                 'parent_consent_provider_name',
                 'parent_consent_auth_mode',
                 'masked_parent_consent_auth_id',
                 'parent_consent_auth_id',
+                'consent_given',
             ),
-            'description': 'The full authentication ID is stored for authorized Django administrator use; ordinary listings and exports do not expose it.'
+            'description': 'Required when the applicant is under 18 years of age. The full authentication ID is stored for authorized Django administrator use.'
         }),
         ('Contact Details', {
             'fields': (
-                'mobile_number', 'alternative_mobile', 'email', 'communication_address', 
-                'country', 'state', 'district', 'pincode'
+                'mobile_number', 'alternative_mobile', 'email', 'communication_address',
+                'country', 'state', 'district', 'pincode', 'area_village_name',
             )
         }),
         ('Educational Details', {
             'fields': (
-                'applying_qualification', 'qualification', 'custom_stream',
+                'program_opting', 'applying_qualification',
+                'education_level', 'education_branch', 'year_of_study',
+                'institution', 'other_institution',
+                'qualification', 'custom_stream',
                 'mode_of_qualification', 'completion_status', 'percentage',
                 'year_of_passing', 'training_partner', 'batch_code',
-                'institution', 'hall_ticket_number', 'registration_number', 'abc_id'
-                , 'nielit_registration_number'
+                'hall_ticket_number', 'registration_number', 'abc_id',
+                'nielit_registration_number',
             )
         }),
+        ('Assignment', {
+            'fields': (
+                'assigned_to', 'assigned_by', 'assigned_at', 'assignment_note',
+            )
+        }),
+        ('Application & Admin Fields', {
+            'fields': (
+                ('application_number', 'status', 'verification_status'),
+                'is_archived',
+                'remarks',
+                ('approved_by', 'approval_date'),
+                ('ack_pdf_link', 'ack_png_link', 'ack_jpg_link'),
+                ('submission_date', 'submitted_at', 'last_updated'),
+                ('ip_address', 'browser_info'),
+            ),
+        }),
     )
+
+    class Media:
+        js = (
+            'admin/js/vendor/select2/select2.full.min.js',
+            'registrations/admin/student_application_cascading.js',
+        )
+        css = {
+            'all': (
+                'admin/css/vendor/select2/select2.min.css',
+                'admin/css/autocomplete.css',
+            )
+        }
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom_urls = [
+            path(
+                'cascading-config/',
+                self.admin_site.admin_view(self.cascading_config_view),
+                name='registrations_studentapplication_cascading_config',
+            ),
+        ]
+        return custom_urls + urls
+
+    def cascading_config_view(self, request):
+        """Return cascading dropdown configuration for Django Admin JS."""
+        qualifications = list(
+            Qualification.objects.filter(is_active=True)
+            .order_by('display_order', 'id')
+            .values('id', 'name', 'code')
+        )
+        return JsonResponse({
+            'education_config': EDUCATION_CONFIG,
+            'program_applying_qual_map': PROGRAM_APPLYING_QUALIFICATION_MAP,
+            'qualification_stream_courses': QUALIFICATION_STREAM_COURSES,
+            'qualifications': qualifications,
+        })
+
+    def save_model(self, request, obj, form, change):
+        assignment_changed = ('assigned_to' in getattr(form, 'changed_data', [])) or (not change and obj.assigned_to is not None)
+        if assignment_changed:
+            obj.assigned_by = request.user
+            obj.assigned_at = timezone.now()
+        super().save_model(request, obj, form, change)
+        if assignment_changed:
+            try:
+                from dashboard.models import AuditLog
+                target_name = obj.assigned_to.get_full_name() or obj.assigned_to.username if obj.assigned_to else 'Unassigned'
+                AuditLog.objects.create(
+                    user=request.user,
+                    action='APPLICATION_ASSIGNED',
+                    detail=f"Assigned {obj.application_number or obj.pk} to {target_name} via Django Admin",
+                    application_ids=str(obj.pk),
+                )
+            except Exception:
+                pass
 
     def get_list_display(self, request):
         list_display = list(super().get_list_display(request))

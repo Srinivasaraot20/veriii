@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ inst.name }} | Institution Details{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <a href="{% url 'institution_list' %}" class="btn btn-outline-secondary btn-sm mb-2">&larr; Back to Institutions</a>
+            <h3 class="fw-bold mb-0">{{ inst.name }}</h3>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'institution_edit' inst.pk %}" class="btn btn-primary btn-sm">Edit Institution</a>
+            <form method="post" action="{% url 'institution_toggle_status' inst.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm {% if inst.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                    {% if inst.is_active %}Deactivate{% else %}Activate{% endif %}
+                </button>
+            </form>
+        </div>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">Institution Information</h6>
+            <div class="row g-3 mb-4">
+                <div class="col-md-4"><strong>Institution Name:</strong><br>{{ inst.name }}</div>
+                <div class="col-md-4"><strong>Institution Type:</strong><br>{{ inst.institution_type|default:"—" }}</div>
+                <div class="col-md-4"><strong>State:</strong><br>{{ inst.state.name|default:"—" }}</div>
+                <div class="col-md-8"><strong>Address:</strong><br>{{ inst.address|default:"—" }}</div>
+                <div class="col-md-4">
+                    <strong>Status:</strong><br>
+                    {% if inst.is_active %}
+                        <span class="badge bg-success">Active</span>
+                    {% else %}
+                        <span class="badge bg-secondary">Inactive</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">Nodal Officer Information</h6>
+            <div class="row g-3 mb-4">
+                <div class="col-md-3"><strong>Name:</strong><br>{{ inst.nodal_officer_name|default:"—" }}</div>
+                <div class="col-md-3"><strong>Designation:</strong><br>{{ inst.nodal_officer_designation|default:"—" }}</div>
+                <div class="col-md-3"><strong>Mobile Number:</strong><br>{{ inst.nodal_officer_mobile|default:"—" }}</div>
+                <div class="col-md-3"><strong>Email ID:</strong><br>{{ inst.nodal_officer_email|default:"—" }}</div>
+            </div>
+
+            <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">Login Credentials</h6>
+            <div class="row g-3">
+                <div class="col-md-4"><strong>Username:</strong><br>{{ inst.user.username|default:"Not configured" }}</div>
+                <div class="col-md-4"><strong>Password:</strong><br><span class="text-muted">Encrypted (hidden for security)</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

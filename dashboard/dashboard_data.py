@@ -445,7 +445,7 @@ def get_dashboard_data(request):
         'submitted_today': submitted_apps.filter(submission_date__date=today).count(),
         'this_week': submitted_apps.filter(submission_date__date__gte=week_start).count(),
         'this_month': submitted_apps.filter(submission_date__date__gte=month_start).count(),
-        'last_24h': submitted_apps.filter(submission_date__gte=since_24h).count(),
+        'last_24h': submitted_apps.filter(submitted_at__gte=since_24h).count(),
         'total_states': State.objects.count(),
         'total_districts': District.objects.count(),
         'total_programs': Program.objects.count(),
@@ -503,7 +503,7 @@ def get_dashboard_data(request):
     recent_submitted = (
         submitted_apps
         .select_related('program_opting', 'state', 'district')
-        .order_by('-submission_date')[:5]
+        .order_by('-submitted_at', '-submission_date')[:5]
     )
     total_submitted = metrics['submitted_apps']
 

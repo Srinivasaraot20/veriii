@@ -83,7 +83,7 @@ def verify_details_list(request):
     role, assigned_inst = _get_user_role_and_institution(request.user)
     base_qs = (
         StudentApplication.objects
-        .select_related('status', 'program_opting', 'training_partner', 'community', 'state', 'district')
+        .select_related('status', 'program_opting', 'training_partner', 'community', 'state', 'district', 'assigned_to')
         .prefetch_related('document_verifications')
         .filter(is_archived=False)
     )
@@ -118,6 +118,7 @@ def verify_details_list(request):
     program_id = (request.GET.get('program') or '').strip()
     training_partner_id = (request.GET.get('training_partner') or '').strip()
     batch_code = (request.GET.get('batch_code') or '').strip()
+    assigned_to_filter = (request.GET.get('assigned_to') or '').strip()
     age_group = (request.GET.get('age_group') or '').strip()
     date_range = (request.GET.get('date_range') or '').strip()
     date_from = (request.GET.get('date_from') or '').strip()
@@ -138,6 +139,11 @@ def verify_details_list(request):
         qs = qs.filter(program_opting_id=program_id)
     if training_partner_id:
         qs = qs.filter(training_partner_id=training_partner_id)
+    if assigned_to_filter == 'unassigned':
+        qs = qs.filter(assigned_to__isnull=True)
+    elif assigned_to_filter.isdigit():
+        qs = qs.filter(assigned_to_id=int(assigned_to_filter))
+
     if batch_code == '__unassigned__':
         qs = qs.filter(Q(batch_code__isnull=True) | Q(batch_code=''))
     elif batch_code:
@@ -245,6 +251,7 @@ def verify_details_list(request):
         'program': program_id,
         'training_partner': training_partner_id,
         'batch_code': batch_code,
+        'assigned_to': assigned_to_filter,
         'age_group': age_group,
         'date_range': date_range,
         'date_from': date_from,
@@ -252,7 +259,20 @@ def verify_details_list(request):
     }
     query_string = urlencode({k: v for k, v in filter_params.items() if v})
 
+    from django.contrib.auth import get_user_model
+    UserModel = get_user_model()
+    staff_users = list(
+        UserModel.objects.filter(is_staff=True, is_active=True)
+        .prefetch_related('groups')
+        .order_by('first_name', 'username')
+    )
+    for su in staff_users:
+        full = su.get_full_name().strip()
+        grp = su.groups.first()
+        su.display_label = f"{full or su.username} — {grp.name}" if grp else (full or su.username)
+
     context = {
+        'staff_users': staff_users,
         'page_obj': page_obj,
         'active_tab': active_tab,
         'submitted_count': submitted_count,
@@ -319,6 +339,40 @@ def verify_details_bulk_action(request):
 
     action = (request.POST.get('action') or '').strip()
     now = timezone.now()
+
+    if action == 'assign_user':
+        from django.contrib.auth import get_user_model
+        from dashboard.models import AuditLog
+
+        assigned_to_id = (request.POST.get('assigned_to') or '').strip()
+        assignment_note = (request.POST.get('assignment_note') or '').strip()
+        UserModel = get_user_model()
+        target_user = None
+        if assigned_to_id.isdigit():
+            target_user = UserModel.objects.filter(
+                pk=int(assigned_to_id), is_staff=True, is_active=True
+            ).first()
+        if not target_user:
+            messages.error(request, 'Please select a valid active staff user.')
+            return redirect(next_url)
+
+        app_ids = [a.id for a in apps]
+        StudentApplication.objects.filter(id__in=app_ids).update(
+            assigned_to=target_user,
+            assigned_by=request.user,
+            assigned_at=now,
+            assignment_note=assignment_note,
+        )
+        target_label = target_user.get_full_name().strip() or target_user.username
+        AuditLog.objects.create(
+            user=request.user,
+            action='APPLICATION_ASSIGNED',
+            detail=f"Assigned {len(apps)} application(s) to {target_label}"
+            + (f" (Note: {assignment_note})" if assignment_note else ''),
+            application_ids=','.join(str(aid) for aid in app_ids),
+        )
+        messages.success(request, f'Assigned {len(apps)} application(s) to {target_label}.')
+        return redirect(next_url)
 
     if action == 'mark_verified':
         updated_apps = 0
@@ -730,7 +784,20 @@ def verify_details_student(request, application_id):
     correction_history = DocumentCorrectionRequest.objects.filter(application=app).select_related(
         'requested_by', 'reviewed_by'
     ).prefetch_related('notifications')
+    from django.contrib.auth import get_user_model
+    UserModel = get_user_model()
+    staff_users = list(
+        UserModel.objects.filter(is_staff=True, is_active=True)
+        .prefetch_related('groups')
+        .order_by('first_name', 'username')
+    )
+    for su in staff_users:
+        full = su.get_full_name().strip()
+        grp = su.groups.first()
+        su.display_label = f"{full or su.username} — {grp.name}" if grp else (full or su.username)
+
     context = {
+        'staff_users': staff_users,
         'app': app,
         'documents': documents,
         'is_minor_student': minor_flag,

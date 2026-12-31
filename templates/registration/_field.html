@@ -129,16 +129,16 @@
     <label for="community" class="fw-bold mb-2">{{ field.label }}{% if field.required %} *{% endif %}</label>
     <select class="form-select" id="community" name="community" {% if field.required %}required{% endif %}>
         <option value="" disabled {% if not form_data|get_item:'community' %}selected{% endif %}>--Select One--</option>
-        {% for opt in field.preview_options %}{% if opt.label == 'General' %}
+        {% for opt in field.preview_options %}{% if opt.label == 'General' or opt.label == 'General / सामान्य' %}
         <option value="{{ opt.value }}" {% if form_data|get_item:'community' == opt.value %}selected{% endif %}>General / सामान्य</option>
         {% endif %}{% endfor %}
-        {% for opt in field.preview_options %}{% if opt.label == 'Scheduled Caste (SC)' %}
+        {% for opt in field.preview_options %}{% if opt.label == 'Scheduled Caste (SC)' or opt.label == 'Scheduled Caste / अनुसूचित जाति' %}
         <option value="{{ opt.value }}" {% if form_data|get_item:'community' == opt.value %}selected{% endif %}>Scheduled Caste / अनुसूचित जाति</option>
         {% endif %}{% endfor %}
-        {% for opt in field.preview_options %}{% if opt.label == 'Scheduled Tribe (ST)' %}
+        {% for opt in field.preview_options %}{% if opt.label == 'Scheduled Tribe (ST)' or opt.label == 'Scheduled Tribe / अनुसूचित जनजाति' %}
         <option value="{{ opt.value }}" {% if form_data|get_item:'community' == opt.value %}selected{% endif %}>Scheduled Tribe / अनुसूचित जनजाति</option>
         {% endif %}{% endfor %}
-        {% for opt in field.preview_options %}{% if opt.label == 'OBC' %}
+        {% for opt in field.preview_options %}{% if opt.label == 'OBC' or opt.label == 'Other Backward Class / अन्य पिछड़ा वर्ग' %}
         <option value="{{ opt.value }}" {% if form_data|get_item:'community' == opt.value %}selected{% endif %}>Other Backward Class / अन्य पिछड़ा वर्ग</option>
         {% endif %}{% endfor %}
     </select>

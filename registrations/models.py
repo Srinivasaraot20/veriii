@@ -6,6 +6,14 @@ from masterdata.models import (
     YearOfStudy, ExServiceStatus, VerificationStatus, TrainingPartner
 )
 from utilities.folder_manager import get_upload_path, get_acknowledgement_path
+from .choices import (
+    GENDER_CHOICES as SHARED_GENDER_CHOICES,
+    NATIONALITY_CHOICES as SHARED_NATIONALITY_CHOICES,
+    YES_NO_CHOICES as SHARED_YES_NO_CHOICES,
+    APPLYING_QUALIFICATION_CHOICES as SHARED_APPLYING_QUALIFICATION_CHOICES,
+    MODE_OF_QUALIFICATION_CHOICES as SHARED_MODE_OF_QUALIFICATION_CHOICES,
+    COMPLETION_STATUS_CHOICES as SHARED_COMPLETION_STATUS_CHOICES,
+)
 from .validators import (
     validate_person_name,
     validate_indian_mobile,
@@ -22,40 +30,19 @@ from .validators import (
 SUBMITTED_STATUS_CODES = ('SUBMITTED', 'PENDING', 'APPROVED', 'REJECTED', 'CORRECTION')
 
 class StudentApplication(models.Model):
-    GENDER_CHOICES = [('Male', 'Male'), ('Female', 'Female'), ('Other', 'Other')]
+    GENDER_CHOICES = SHARED_GENDER_CHOICES
 
     application_number = models.CharField(max_length=50, unique=True, blank=True)
     storage_folder = models.CharField(max_length=255, blank=True, null=True, help_text="Stable media folder name based on Aadhaar and Name")
     
-    NATIONALITY_CHOICES = [
-        ('Indian', 'Indian'),
-        ('Other', 'Other'),
-    ]
-    YES_NO_CHOICES = [
-        ('Yes', 'Yes'),
-        ('No', 'No'),
-    ]
+    NATIONALITY_CHOICES = SHARED_NATIONALITY_CHOICES
+    YES_NO_CHOICES = SHARED_YES_NO_CHOICES
     
-    APPLYING_QUALIFICATION_CHOICES = [
-        ('12th or equivalent', '12th or equivalent'),
-        ('2yrs of 3 yr dip in ECE/EE/CS/IT and allied branches after 10th', '2yrs of 3 yr dip in ECE/EE/CS/IT and allied branches after 10th'),
-        ('Previous relevant Qualification of NSQF Level 3', 'Previous relevant Qualification of NSQF Level 3'),
-        ('Previous relevant Qualification of NSQF Level 5', 'Previous relevant Qualification of NSQF Level 5'),
-        ('Pursing 3rd yr of UG in CS/IT /ECE/EE/allied branches', 'Pursing 3rd yr of UG in CS/IT /ECE/EE/allied branches'),
-        ('Completed 3 year of UG in CS/IT/ECE/EE/allied branches', 'Completed 3 year of UG in CS/IT/ECE/EE/allied branches'),
-    ]
+    APPLYING_QUALIFICATION_CHOICES = SHARED_APPLYING_QUALIFICATION_CHOICES
 
-    MODE_OF_QUALIFICATION_CHOICES = [
-        ('Full Time', 'Full Time'),
-        ('Part Time', 'Part Time'),
-        ('Distance', 'Distance'),
-        ('Online', 'Online')
-    ]
+    MODE_OF_QUALIFICATION_CHOICES = SHARED_MODE_OF_QUALIFICATION_CHOICES
 
-    COMPLETION_STATUS_CHOICES = [
-        ('Ongoing', 'Ongoing'),
-        ('Completed', 'Completed')
-    ]
+    COMPLETION_STATUS_CHOICES = SHARED_COMPLETION_STATUS_CHOICES
 
     # Personal
     full_name = models.CharField(max_length=150, null=True, blank=True, validators=[validate_person_name])
@@ -119,6 +106,10 @@ class StudentApplication(models.Model):
     remarks = models.TextField(blank=True, null=True)
     approved_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     approval_date = models.DateTimeField(blank=True, null=True)
+    assigned_to = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='assigned_applications')
+    assigned_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='assignments_made')
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    assignment_note = models.TextField(blank=True, default='')
     
     # Tracking
     submission_date = models.DateTimeField(auto_now_add=True)

@@ -1,7 +1,12 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Dashboard | CSC Admin Portal{% endblock %}
+{% block title %}Dashboard | CSC Admin Portal<style>
+.dashboard-app-link:hover {
+    text-decoration: underline !important;
+}
+</style>
+{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -154,6 +159,11 @@
     .activity-icon { width: 36px; height: 36px; border-radius: .6rem; display: flex; align-items: center; justify-content: center; flex: 0 0 36px; }
 
     .trend-range-btn { font-size: .78rem; }
+</style>
+<style>
+.dashboard-app-link:hover {
+    text-decoration: underline !important;
+}
 </style>
 {% endblock %}
 
@@ -345,10 +355,10 @@
                         <tbody>
                             {% for app in recent_submitted %}
                             <tr>
-                                <td class="ps-4 fw-bold text-primary">{{ app.application_number|default:"—" }}</td>
+                                <td class="ps-4 fw-bold text-primary"><a href="{% url 'verify_details_student' app.id %}" class="text-primary fw-bold text-decoration-none dashboard-app-link">{{ app.application_number|default:"—" }}</a></td>
                                 <td class="fw-bold">{{ app.full_name|default:"—" }}</td>
                                 <td>{{ app.program_opting.name|default:"—" }}</td>
-                                <td>{{ app.submission_date|date:"M d, Y" }}</td>
+                                <td>{{ app.submitted_at|default:app.submission_date|date:"M d, Y" }}</td>
                             </tr>
                             {% empty %}
                             <tr><td colspan="4" class="text-center text-muted py-4">No submitted applications.</td></tr>
@@ -723,7 +733,7 @@
                 <tbody>
                     {% for app in recent_apps %}
                     <tr>
-                        <td class="ps-4 fw-bold text-primary">{{ app.application_number|default:"—" }}</td>
+                        <td class="ps-4 fw-bold text-primary"><a href="{% url 'verify_details_student' app.id %}" class="text-primary fw-bold text-decoration-none dashboard-app-link">{{ app.application_number|default:"—" }}</a></td>
                         <td class="fw-bold">{{ app.full_name|default:"—" }}</td>
                         <td class="font-monospace text-muted">{{ app.aadhaar_number|default:"—" }}</td>
                         <td>{{ app.program_opting.name|default:"—" }}</td>
@@ -856,4 +866,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 </script>
+<style>
+.dashboard-app-link:hover {
+    text-decoration: underline !important;
+}
+</style>
 {% endblock %}

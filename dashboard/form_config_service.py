@@ -93,6 +93,30 @@ class FormConfigurationService:
 
     def get_options(self, field):
         """Return a list of {value, label} for a select/radio field."""
+        from masterdata import models as md
+        FIELD_TO_MASTERDATA = {
+            'gender': md.Gender,
+            'physically_handicapped': md.PhysicallyHandicappedOption,
+            'mode_of_qualification': md.ModeOfQualification,
+            'completion_status': md.CompletionStatus,
+            'year_of_passing': md.YearOfPassing,
+        }
+        if field.field_name == 'applying_qualification':
+            qs = md.ApplyingQualification.objects.filter(
+                program__isnull=True, is_active=True
+            ).order_by('display_order', 'name')
+            if qs.exists():
+                return [{'value': obj.value or obj.name, 'label': obj.name} for obj in qs]
+
+        if field.field_name in FIELD_TO_MASTERDATA:
+            model = FIELD_TO_MASTERDATA[field.field_name]
+            order = ('display_order', '-year') if model is md.YearOfPassing else ('display_order', 'name')
+            qs = model.objects.filter(is_active=True).order_by(*order)
+            if qs.exists():
+                if model is md.YearOfPassing:
+                    return [{'value': str(obj.year), 'label': obj.name or str(obj.year)} for obj in qs]
+                return [{'value': obj.name, 'label': obj.name} for obj in qs]
+
         if field.options_source == 'masterdata' and field.source_model:
             model = self._model_for(field.source_model)
             if model is not None:
@@ -102,7 +126,13 @@ class FormConfigurationService:
                         qs = qs.filter(is_active=True)
                     except Exception:
                         pass
-                qs = qs.order_by('display_order', 'id') if 'display_order' in [f.name for f in model._meta.get_fields()] else qs.order_by('id')
+                field_names = [f.name for f in model._meta.get_fields()]
+                if 'display_order' in field_names and 'name' in field_names:
+                    qs = qs.order_by('display_order', 'name')
+                elif 'display_order' in field_names:
+                    qs = qs.order_by('display_order', 'id')
+                else:
+                    qs = qs.order_by('id')
                 return [{'value': str(obj.id), 'label': getattr(obj, 'name', str(obj))} for obj in qs]
             return []
         options = []

@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from dashboard import correction_views
 
 urlpatterns = [
     path('', views.registration_view, name='registration_home'),
@@ -20,4 +21,5 @@ urlpatterns = [
     path('api/get-batch-code/', views.get_batch_code, name='get_batch_code'),
     path('api/async-upload-pdf/', views.async_upload_pdf, name='async_upload_pdf'),
     path('api/find-registration/', views.find_registration, name='find_registration'),
+    path('correction/<str:token>/', correction_views.student_correction_upload, name='student_correction_upload'),
 ]

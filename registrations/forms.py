@@ -1,10 +1,15 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from .models import StudentApplication, SUBMITTED_STATUS_CODES
-from .age import RELATION_CHOICES, AUTH_MODE_CHOICES, validate_parent_consent
+from .age import validate_parent_consent
+from .choices import (
+    RELATION_CHOICES,
+    AUTH_MODE_CHOICES,
+    get_all_applying_qualification_choices,
+    get_institution_choices,
+)
 from .constants import (
     EDUCATION_CONFIG,
-    PROGRAM_APPLYING_QUALIFICATION_MAP,
     validate_education_fields,
     validate_program_applying_qualification,
 )
@@ -26,13 +31,7 @@ class StudentApplicationForm(forms.ModelForm):
 
     applying_qualification = forms.ChoiceField(
         required=True,
-        choices=tuple(
-            list(StudentApplication.APPLYING_QUALIFICATION_CHOICES) + [
-                (opt['value'], opt['label'])
-                for opts in PROGRAM_APPLYING_QUALIFICATION_MAP.values()
-                for opt in opts
-            ]
-        ),
+        choices=get_all_applying_qualification_choices,
     )
 
     percentage = forms.DecimalField(
@@ -71,13 +70,6 @@ class StudentApplicationForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        from masterdata.models import EducationalInstitution
-        try:
-            institutions = EducationalInstitution.objects.filter(is_active=True).order_by('name')
-            inst_choices = [(inst.name, inst.name) for inst in institutions]
-        except Exception:
-            inst_choices = []
-
         current_val = None
         if self.is_bound:
             current_val = self.data.get('institution')
@@ -88,8 +80,7 @@ class StudentApplicationForm(forms.ModelForm):
         elif self.initial.get('institution'):
             current_val = self.initial.get('institution')
 
-        if current_val and current_val not in [c[0] for c in inst_choices] and current_val != 'Other':
-            inst_choices.append((current_val, current_val))
+        inst_choices = get_institution_choices(current_val)
 
         self.fields['institution'].choices = [
             ("", "Select Educational Institution"),

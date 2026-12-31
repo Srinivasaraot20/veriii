@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if mode == 'edit' %}Edit Institution{% else %}Add Institution{% endif %} | Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="mb-4">
+        <a href="{% url 'institution_list' %}" class="btn btn-outline-secondary btn-sm mb-2">&larr; Back to Institutions</a>
+        <h3 class="fw-bold mb-0">{% if mode == 'edit' %}Edit Institution{% else %}Add New Institution{% endif %}</h3>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <form method="post" class="card shadow-sm border-0">
+        {% csrf_token %}
+        <div class="card-body">
+            <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">A. Institution Information</h6>
+            <div class="row g-3 mb-4">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Institution Name *</label>
+                    <input type="text" name="name" class="form-control" value="{{ form_data.name|default:'' }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Institution Type *</label>
+                    <select name="institution_type" class="form-select" required>
+                        <option value="">-- Select Type --</option>
+                        {% for t in institution_types %}
+                        <option value="{{ t }}" {% if form_data.institution_type == t %}selected{% endif %}>{{ t }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">State *</label>
+                    <select name="state" class="form-select" required>
+                        <option value="">-- Select State --</option>
+                        {% for s in states %}
+                        <option value="{{ s.id }}" {% if form_data.state == s.id|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold">Institution Address *</label>
+                    <textarea name="address" class="form-control" rows="2" required>{{ form_data.address|default:'' }}</textarea>
+                </div>
+            </div>
+
+            <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">B. Nodal Officer Information</h6>
+            <div class="row g-3 mb-4">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Nodal Officer Name *</label>
+                    <input type="text" name="nodal_officer_name" class="form-control" value="{{ form_data.nodal_officer_name|default:'' }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Designation *</label>
+                    <input type="text" name="nodal_officer_designation" class="form-control" value="{{ form_data.nodal_officer_designation|default:'' }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Mobile Number *</label>
+                    <input type="text" name="nodal_officer_mobile" class="form-control" value="{{ form_data.nodal_officer_mobile|default:'' }}" placeholder="10-digit mobile" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Email ID *</label>
+                    <input type="email" name="nodal_officer_email" class="form-control" value="{{ form_data.nodal_officer_email|default:'' }}" required>
+                </div>
+            </div>
+
+            <h6 class="fw-bold text-primary border-bottom pb-2 mb-3">C. Institution Login Credentials</h6>
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Username *</label>
+                    <input type="text" name="username" class="form-control" value="{{ form_data.username|default:'' }}" required autocomplete="off">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">
+                        {% if mode == 'edit' and inst.user %}New Password (leave blank to keep current){% else %}Password *{% endif %}
+                    </label>
+                    <input type="password" name="password" class="form-control" autocomplete="new-password"
+                           {% if mode != 'edit' or not inst.user %}required{% endif %} minlength="6">
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="is_active" name="is_active"
+                               {% if form_data.is_active %}checked{% endif %}>
+                        <label class="form-check-label fw-semibold" for="is_active">Active Institution</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <a href="{% url 'institution_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary px-4">
+                    {% if mode == 'edit' %}Save Changes{% else %}Create Institution{% endif %}
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

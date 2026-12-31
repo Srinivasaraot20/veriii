@@ -36,6 +36,47 @@ from django.utils.crypto import get_random_string
 
 logger = logging.getLogger(__name__)
 
+
+def _get_db_education_config():
+    """Build education_config from active QualificationStream rows, falling back to EDUCATION_CONFIG."""
+    from masterdata.models import QualificationStream
+    result = {}
+    for level_key, cfg in EDUCATION_CONFIG.items():
+        branches = list(
+            QualificationStream.objects.filter(education_level=level_key, is_active=True)
+            .order_by('display_order', 'name')
+            .values_list('name', flat=True)
+        )
+        result[level_key] = {
+            'label': cfg['label'],
+            'max_years': cfg['max_years'],
+            'branches': branches if branches else list(cfg.get('branches', [])),
+        }
+    return result
+
+
+def _get_db_program_applying_qual_map():
+    """Build program -> applying_qualification map from active ApplyingQualification rows."""
+    from masterdata.models import ApplyingQualification
+    from registrations.constants import get_program_applying_qual_key
+
+    rows = (
+        ApplyingQualification.objects.filter(program__isnull=False, is_active=True)
+        .select_related('program')
+        .order_by('display_order', 'name')
+    )
+    if not rows.exists():
+        return PROGRAM_APPLYING_QUALIFICATION_MAP
+
+    mapping = {}
+    for aq in rows:
+        key = get_program_applying_qual_key(aq.program.name) or aq.program.name.strip().lower()
+        mapping.setdefault(key, []).append({
+            'value': aq.value or aq.name,
+            'label': aq.name,
+        })
+    return mapping
+
 def resolve_fk(model_class, value):
     if not value:
         return None
@@ -733,8 +774,8 @@ def registration_view(request):
         'qualifications': qualifications,
         'grouped_qualifications': grouped_qualifications,
         'qualifications_json': json.dumps(qualifications_list),
-        'education_config': EDUCATION_CONFIG,
-        'program_applying_qual_map': PROGRAM_APPLYING_QUALIFICATION_MAP,
+        'education_config': _get_db_education_config(),
+        'program_applying_qual_map': _get_db_program_applying_qual_map(),
         'qualification_stream_courses': QUALIFICATION_STREAM_COURSES,
         'programs': Program.objects.filter(is_active=True).order_by('display_order'),
         'training_partners': TrainingPartner.objects.filter(is_active=True).order_by('display_order'),
@@ -2144,6 +2185,47 @@ def find_registration(request):
     from datetime import datetime, timezone as dt_timezone
 
     logger = logging.getLogger(__name__)
+
+
+def _get_db_education_config():
+    """Build education_config from active QualificationStream rows, falling back to EDUCATION_CONFIG."""
+    from masterdata.models import QualificationStream
+    result = {}
+    for level_key, cfg in EDUCATION_CONFIG.items():
+        branches = list(
+            QualificationStream.objects.filter(education_level=level_key, is_active=True)
+            .order_by('display_order', 'name')
+            .values_list('name', flat=True)
+        )
+        result[level_key] = {
+            'label': cfg['label'],
+            'max_years': cfg['max_years'],
+            'branches': branches if branches else list(cfg.get('branches', [])),
+        }
+    return result
+
+
+def _get_db_program_applying_qual_map():
+    """Build program -> applying_qualification map from active ApplyingQualification rows."""
+    from masterdata.models import ApplyingQualification
+    from registrations.constants import get_program_applying_qual_key
+
+    rows = (
+        ApplyingQualification.objects.filter(program__isnull=False, is_active=True)
+        .select_related('program')
+        .order_by('display_order', 'name')
+    )
+    if not rows.exists():
+        return PROGRAM_APPLYING_QUALIFICATION_MAP
+
+    mapping = {}
+    for aq in rows:
+        key = get_program_applying_qual_key(aq.program.name) or aq.program.name.strip().lower()
+        mapping.setdefault(key, []).append({
+            'value': aq.value or aq.name,
+            'label': aq.name,
+        })
+    return mapping
 
     if _is_find_registration_rate_limited(request):
         return JsonResponse({
