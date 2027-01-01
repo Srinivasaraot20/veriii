@@ -27,6 +27,7 @@ urlpatterns = [
     
     # Placeholder URLs for Sidebar
     path('applications/', views.application_list, name='application_list'),
+    path('applications/bulk-action/', views.applications_bulk_action, name='applications_bulk_action'),
     path('applications/<int:application_id>/edit/', views.application_edit, name='application_edit'),
     path('applications/new/', views.application_new, name='application_new'),
     path('applications/pending/', views.application_pending, name='application_pending'),

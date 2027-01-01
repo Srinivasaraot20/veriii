@@ -119,6 +119,8 @@ def verify_details_list(request):
     training_partner_id = (request.GET.get('training_partner') or '').strip()
     batch_code = (request.GET.get('batch_code') or '').strip()
     assigned_to_filter = (request.GET.get('assigned_to') or '').strip()
+    if not request.user.is_superuser and 'assigned_to' not in request.GET:
+        assigned_to_filter = str(request.user.id)
     age_group = (request.GET.get('age_group') or '').strip()
     date_range = (request.GET.get('date_range') or '').strip()
     date_from = (request.GET.get('date_from') or '').strip()
@@ -290,6 +292,139 @@ def verify_details_list(request):
     return render(request, 'dashboard/verify_details_list.html', context)
 
 
+def send_assignment_notification_email(request, target_user, apps, assignment_note='', assigned_at=None):
+    """Send one consolidated assignment email to target_user for all assigned applications."""
+    from collections import Counter
+    from html import escape
+    from zoneinfo import ZoneInfo
+    from django.urls import reverse
+    from utils.email_service import send_portal_email
+
+    apps_list = list(apps)
+    count = len(apps_list)
+    target_label = target_user.get_full_name().strip() or target_user.username
+    college_counts = Counter(
+        ((app.institution or '').strip() or 'Not Specified') for app in apps_list
+    )
+    sorted_colleges = sorted(college_counts.items(), key=lambda x: (-x[1], x[0].lower()))
+    college_summary = '; '.join(f'{col}: {cnt}' for col, cnt in sorted_colleges[:10])
+    if len(sorted_colleges) > 10:
+        college_summary += f'; +{len(sorted_colleges) - 10} more'
+
+    recipient_email = (target_user.email or '').strip()
+    if not recipient_email:
+        return (
+            False,
+            'no_email',
+            f'Assigned {count} application(s) to {target_label}, but no email was sent because their account has no email address configured.',
+            college_summary,
+        )
+
+    ist_tz = ZoneInfo('Asia/Kolkata')
+    assigned_dt = timezone.localtime(assigned_at or timezone.now(), ist_tz).strftime('%d %b %Y, %I:%M %p IST')
+    assigned_by = request.user.get_full_name().strip() or request.user.username
+    dashboard_url = request.build_absolute_uri(
+        reverse('verify_details_list') + f'?assigned_to={target_user.id}'
+    )
+
+    subject = f'[CSC Portal] {count} Student Application(s) Assigned to You'
+
+    # Plain-text body
+    college_lines = '\n'.join(f'  - {col}: {cnt}' for col, cnt in sorted_colleges)
+    note_line = f'Admin Note / Remarks: {assignment_note}\n' if assignment_note else ''
+    student_lines = ''
+    if count <= 20:
+        student_lines = '\nAssigned Students:\n' + '\n'.join(
+            f"  - {app.application_number or app.id} | {app.full_name or '-'} | {(app.institution or '').strip() or 'Not Specified'}"
+            for app in apps_list
+        ) + '\n'
+    else:
+        student_lines = '\n(Full student list is available inside the portal.)\n'
+
+    plain_body = (
+        f'Hello {target_label},\n\n'
+        f'{count} student application(s) have been assigned to you on the CSC Portal.\n\n'
+        f'Assigned By: {assigned_by}\n'
+        f'Assigned Date & Time: {assigned_dt}\n'
+        f'Total Allocated: {count} application(s)\n'
+        f'{note_line}\n'
+        f'College-wise Breakdown:\n{college_lines}\n'
+        f'{student_lines}\n'
+        f'Open your assigned queue directly:\n{dashboard_url}\n\n'
+        f'Regards,\nCSC Portal Admin Team'
+    )
+
+    # HTML body
+    college_rows_html = ''.join(
+        f'<tr><td style="padding:6px 10px;border:1px solid #e5e7eb;">{escape(col)}</td>'
+        f'<td style="padding:6px 10px;border:1px solid #e5e7eb;text-align:right;font-weight:600;">{cnt}</td></tr>'
+        for col, cnt in sorted_colleges
+    )
+    note_html = (
+        f'<p style="margin:8px 0;"><strong>Admin Note / Remarks:</strong> {escape(assignment_note)}</p>'
+        if assignment_note else ''
+    )
+    if count <= 20:
+        student_rows_html = ''.join(
+            f'<tr>'
+            f'<td style="padding:6px 10px;border:1px solid #e5e7eb;">{escape(str(app.application_number or app.id))}</td>'
+            f'<td style="padding:6px 10px;border:1px solid #e5e7eb;">{escape(app.full_name or "-")}</td>'
+            f'<td style="padding:6px 10px;border:1px solid #e5e7eb;">{escape((app.institution or "").strip() or "Not Specified")}</td>'
+            f'</tr>'
+            for app in apps_list
+        )
+        student_section_html = (
+            '<h3 style="margin:18px 0 8px;font-size:15px;color:#111827;">Assigned Students</h3>'
+            '<table style="border-collapse:collapse;width:100%;font-size:13px;">'
+            '<thead><tr style="background:#f3f4f6;">'
+            '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">App No</th>'
+            '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">Student Name</th>'
+            '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">College</th>'
+            '</tr></thead>'
+            f'<tbody>{student_rows_html}</tbody></table>'
+        )
+    else:
+        student_section_html = (
+            '<p style="margin:14px 0;color:#4b5563;font-size:13px;">'
+            'The full list of assigned students is available inside the CSC Portal.'
+            '</p>'
+        )
+
+    html_body = (
+        '<div style="font-family:Arial,sans-serif;color:#1f2937;max-width:680px;margin:0 auto;">'
+        '<h2 style="color:#0d6efd;margin-bottom:8px;">Student Applications Assigned</h2>'
+        f'<p>Hello <strong>{escape(target_label)}</strong>,</p>'
+        f'<p><strong>{count}</strong> student application(s) have been assigned to you on the CSC Portal.</p>'
+        '<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:12px 14px;margin:12px 0;font-size:14px;">'
+        f'<p style="margin:4px 0;"><strong>Assigned By:</strong> {escape(assigned_by)}</p>'
+        f'<p style="margin:4px 0;"><strong>Assigned Date &amp; Time:</strong> {escape(assigned_dt)}</p>'
+        f'<p style="margin:4px 0;"><strong>Total Allocated:</strong> {count} application(s)</p>'
+        f'{note_html}'
+        '</div>'
+        '<h3 style="margin:16px 0 8px;font-size:15px;color:#111827;">College-wise Breakdown</h3>'
+        '<table style="border-collapse:collapse;width:100%;font-size:13px;">'
+        '<thead><tr style="background:#f3f4f6;">'
+        '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:left;">College</th>'
+        '<th style="padding:6px 10px;border:1px solid #e5e7eb;text-align:right;">Count</th>'
+        '</tr></thead>'
+        f'<tbody>{college_rows_html}</tbody></table>'
+        f'{student_section_html}'
+        '<div style="margin:20px 0;">'
+        f'<a href="{escape(dashboard_url)}" style="display:inline-block;background:#0d6efd;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:600;">Open Assigned Applications</a>'
+        '</div>'
+        '<p style="font-size:12px;color:#6b7280;">Regards,<br>CSC Portal Admin Team</p>'
+        '</div>'
+    )
+
+    email_ok, email_msg = send_portal_email(
+        subject,
+        plain_body,
+        [recipient_email],
+        html_body=html_body,
+    )
+    return email_ok, ('sent' if email_ok else 'failed'), email_msg, college_summary
+
+
 @login_required
 @user_passes_test(_staff_or_nodal_check)
 @require_POST
@@ -364,14 +499,32 @@ def verify_details_bulk_action(request):
             assignment_note=assignment_note,
         )
         target_label = target_user.get_full_name().strip() or target_user.username
+        email_ok, email_status, email_msg, college_summary = send_assignment_notification_email(
+            request, target_user, apps, assignment_note=assignment_note, assigned_at=now
+        )
         AuditLog.objects.create(
             user=request.user,
             action='APPLICATION_ASSIGNED',
-            detail=f"Assigned {len(apps)} application(s) to {target_label}"
-            + (f" (Note: {assignment_note})" if assignment_note else ''),
+            detail=(
+                f"Assigned {len(apps)} application(s) to {target_label}"
+                + (f" (Note: {assignment_note})" if assignment_note else '')
+                + f" | Colleges: {college_summary}"
+                + f" | Email: {email_status} ({email_msg})"
+            ),
             application_ids=','.join(str(aid) for aid in app_ids),
         )
-        messages.success(request, f'Assigned {len(apps)} application(s) to {target_label}.')
+        if email_status == 'no_email':
+            messages.warning(request, email_msg)
+        elif email_ok:
+            messages.success(
+                request,
+                f'Assigned {len(apps)} application(s) to {target_label}. Notification email sent to {target_user.email}.',
+            )
+        else:
+            messages.warning(
+                request,
+                f'Assigned {len(apps)} application(s) to {target_label}, but notification email failed: {email_msg}',
+            )
         return redirect(next_url)
 
     if action == 'mark_verified':

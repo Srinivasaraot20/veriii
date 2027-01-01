@@ -1,14 +1,17 @@
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
-from django.db.models import Count
+from django.db.models import Count, F, Q
+from django.db.models.functions import Lower
 from registrations.models import StudentApplication, UploadedDocument, SUBMITTED_STATUS_CODES
 from dashboard.dashboard_data import DASHBOARD_STATUS_CODES, DRAFT_CODE
 from masterdata.models import State, District, Program, TrainingPartner, Community, Occupation, Qualification, Religion, VerificationStatus, ApplicationStatus, BatchCode
 from django.core.paginator import Paginator
-from django.db.models import Q
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_POST
 from datetime import timedelta
+from urllib.parse import urlencode
 
 @login_required
 @user_passes_test(lambda u: u.is_staff)
@@ -68,7 +71,7 @@ def _filtered_applications(request, base=None):
     Shared by the Applications page and the Export CSV endpoint so exports always
     respect the same active filters. Filtering is purely READ-ONLY queryset logic.
     """
-    qs = base if base is not None else StudentApplication.objects.all()
+    qs = base if base is not None else StudentApplication.objects.filter(is_archived=False)
     
     # Search (App No / Name / Aadhaar / Mobile / Email)
     search_query = request.GET.get('search', '').strip()
@@ -97,7 +100,15 @@ def _filtered_applications(request, base=None):
     if program_id:
         qs = qs.filter(program_opting_id=program_id)
     if qual_id:
-        qs = qs.filter(applying_qualification=qual_id)
+        if qual_id.isdigit():
+            from masterdata.models import ApplyingQualification
+            aq_obj = ApplyingQualification.objects.filter(pk=int(qual_id)).first()
+            if aq_obj:
+                qs = qs.filter(Q(applying_qualification=aq_obj.name) | Q(applying_qualification=qual_id))
+            else:
+                qs = qs.filter(applying_qualification=qual_id)
+        else:
+            qs = qs.filter(Q(applying_qualification=qual_id) | Q(applying_qualification__iexact=qual_id))
     if qualification_id:
         qs = qs.filter(qualification_id=qualification_id)
     if partner_id:
@@ -177,34 +188,149 @@ def _filtered_applications(request, base=None):
     elif completion_status:
         qs = qs.filter(completion_status=completion_status)
     
-    # Submission date: quick range OR custom from/to. Custom wins.
-    today = timezone.localdate()
-    date_range = request.GET.get('date_range')
-    date_from = request.GET.get('date_from')
-    date_to = request.GET.get('date_to')
-    
-    if date_range == 'today':
-        qs = qs.filter(submission_date__date=today)
-    elif date_range == 'yesterday':
-        qs = qs.filter(submission_date__date=today - timedelta(days=1))
-    elif date_range == 'last7':
-        qs = qs.filter(submission_date__date__gte=today - timedelta(days=6))
-    elif date_range == 'last30':
-        qs = qs.filter(submission_date__date__gte=today - timedelta(days=29))
-    elif date_range == 'this_month':
-        qs = qs.filter(submission_date__date__year=today.year, submission_date__date__month=today.month)
-    elif date_from:
+    # Submitted applications use their submission timestamp; drafts use their
+    # creation timestamp because they have not been submitted yet.
+    # All date filtering uses IST (Asia/Kolkata) timezone strictly.
+    from zoneinfo import ZoneInfo
+    IST = ZoneInfo('Asia/Kolkata')
+    now_ist = timezone.now().astimezone(IST)
+    today = now_ist.date()
+
+    date_range = request.GET.get('date_range', '')
+    date_from = request.GET.get('date_from', '').strip()
+    date_to = request.GET.get('date_to', '').strip()
+    verification_status = request.GET.get('verification_status', '').strip()
+
+    start_date = end_date = None
+
+    # Handle preset date ranges first (but only if no custom date inputs are provided)
+    if not date_from and not date_to:
+        if date_range == 'today':
+            start_date = end_date = today
+        elif date_range == 'yesterday':
+            start_date = end_date = today - timedelta(days=1)
+        elif date_range == 'last7':
+            start_date = today - timedelta(days=6)
+            end_date = today
+        elif date_range == 'last30':
+            start_date = today - timedelta(days=29)
+            end_date = today
+        elif date_range == 'this_month':
+            start_date = today.replace(day=1)
+            # end_date will be calculated below for this_month
+        elif date_range == 'last24h':
+            since = now_ist - timedelta(hours=24)
+            qs = qs.filter(
+                Q(status__code__in=SUBMITTED_STATUS_CODES, submitted_at__gte=since)
+                | Q(status__code=DRAFT_CODE, submission_date__gte=since)
+            )
+
+    # Handle custom date range (date_from and/or date_to)
+    # These take precedence over presets when provided
+    if date_from or date_to:
         try:
-            d_from = timezone.datetime.strptime(date_from, '%Y-%m-%d').date()
-            qs = qs.filter(submission_date__date__gte=d_from)
+            start_date = timezone.datetime.strptime(date_from, '%Y-%m-%d').date() if date_from else None
         except ValueError:
-            pass
-        if date_to:
-            try:
-                d_to = timezone.datetime.strptime(date_to, '%Y-%m-%d').date()
-                qs = qs.filter(submission_date__date__lte=d_to)
-            except ValueError:
-                pass
+            start_date = None
+        try:
+            end_date = timezone.datetime.strptime(date_to, '%Y-%m-%d').date() if date_to else None
+        except ValueError:
+            end_date = None
+
+    # Apply date filtering with IST timezone (inclusive ranges)
+    if start_date or end_date:
+        # Build IST-aware datetime boundaries:
+        # - date_from starts at 00:00:00 IST on that day
+        # - date_to ends at 23:59:59.999999 IST on that day (inclusive)
+        start_dt = None
+        end_dt = None
+
+        if start_date:
+            start_dt = timezone.make_aware(
+                timezone.datetime.combine(start_date, timezone.datetime.min.time()),
+                IST
+            )
+        if end_date:
+            # End of day in IST: 23:59:59.999999
+            end_dt = timezone.make_aware(
+                timezone.datetime.combine(end_date, timezone.datetime.max.time().replace(microsecond=999999)),
+                IST
+            )
+
+        submitted_dates = Q(status__code__in=SUBMITTED_STATUS_CODES)
+        draft_dates = Q(status__code=DRAFT_CODE)
+
+        if start_dt:
+            submitted_dates &= Q(submitted_at__gte=start_dt)
+            draft_dates &= Q(submission_date__gte=start_dt)
+        if end_dt:
+            submitted_dates &= Q(submitted_at__lte=end_dt)
+            draft_dates &= Q(submission_date__lte=end_dt)
+
+        qs = qs.filter(submitted_dates | draft_dates)
+
+    # Handle this_month preset (when no custom dates provided)
+    if date_range == 'this_month' and not date_from and not date_to:
+        month_start = timezone.make_aware(
+            timezone.datetime.combine(today.replace(day=1), timezone.datetime.min.time()),
+            IST
+        )
+        # First day of next month at 00:00:00 IST
+        if today.month == 12:
+            next_month = today.replace(year=today.year + 1, month=1, day=1)
+        else:
+            next_month = today.replace(month=today.month + 1, day=1)
+        month_end = timezone.make_aware(
+            timezone.datetime.combine(next_month, timezone.datetime.min.time()),
+            IST
+        )
+        qs = qs.filter(
+            Q(status__code__in=SUBMITTED_STATUS_CODES, submitted_at__gte=month_start, submitted_at__lt=month_end)
+            | Q(status__code=DRAFT_CODE, submission_date__gte=month_start, submission_date__lt=month_end)
+        )
+
+    has_uploaded_file = Q(documents__original_file__gt='') | Q(documents__compressed_file__gt='')
+    matching_verified = (
+        Q(document_verifications__status='verified')
+        & Q(document_verifications__document_type__iexact=F('documents__doc_type'))
+        & has_uploaded_file
+    )
+    matching_rejected = (
+        Q(document_verifications__status='not_verified')
+        & Q(document_verifications__document_type__iexact=F('documents__doc_type'))
+        & has_uploaded_file
+    )
+    qs = qs.annotate(
+        _uploaded_doc_count=Count(
+            Lower('documents__doc_type'),
+            distinct=True,
+            filter=has_uploaded_file,
+        ),
+        _verified_doc_count=Count(
+            Lower('document_verifications__document_type'),
+            distinct=True,
+            filter=matching_verified,
+        ),
+        _rejected_doc_count=Count(
+            Lower('document_verifications__document_type'),
+            distinct=True,
+            filter=matching_rejected,
+        ),
+    )
+    if verification_status == 'no_docs':
+        qs = qs.filter(_uploaded_doc_count=0)
+    elif verification_status == 'verified':
+        qs = qs.filter(_uploaded_doc_count__gt=0, _verified_doc_count__gte=F('_uploaded_doc_count'))
+    elif verification_status == 'pending':
+        qs = qs.filter(_uploaded_doc_count__gt=0, _rejected_doc_count=0).exclude(
+            _verified_doc_count__gte=F('_uploaded_doc_count')
+        )
+    elif verification_status == 'rejected':
+        qs = qs.filter(_uploaded_doc_count__gt=0, _rejected_doc_count__gt=0)
+    elif verification_status == 'not_verified':
+        qs = qs.filter(_uploaded_doc_count__gt=0).exclude(
+            _verified_doc_count__gte=F('_uploaded_doc_count')
+        )
     
     # Data-quality drill-downs (used by dashboard alert cards)
     quality = request.GET.get('quality')
@@ -212,6 +338,14 @@ def _filtered_applications(request, base=None):
         from .dashboard_data import _ids_for_quality
         qs = qs.filter(id__in=_ids_for_quality(quality))
     
+    assigned_to_filter = (request.GET.get('assigned_to') or '').strip()
+    if not request.user.is_superuser and 'assigned_to' not in request.GET:
+        assigned_to_filter = str(request.user.id)
+    if assigned_to_filter == 'unassigned':
+        qs = qs.filter(assigned_to__isnull=True)
+    elif assigned_to_filter.isdigit():
+        qs = qs.filter(assigned_to_id=int(assigned_to_filter))
+
     return qs
 
 
@@ -225,8 +359,8 @@ def application_list(request):
     """
     applications = _filtered_applications(request).select_related(
         'program_opting', 'status', 'verification_status', 'state', 'district',
-        'qualification', 'community', 'occupation'
-    ).order_by('-submission_date')
+        'qualification', 'community', 'occupation', 'assigned_to'
+    ).prefetch_related('documents', 'document_verifications').order_by('-submission_date')
     
     # Result count (used for the "Showing N applications" summary)
     total_count = applications.count()
@@ -235,6 +369,26 @@ def application_list(request):
     paginator = Paginator(applications, 25)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
+    for application in page_obj.object_list:
+        uploaded = getattr(application, '_uploaded_doc_count', 0) or 0
+        verified = getattr(application, '_verified_doc_count', 0) or 0
+        rejected = getattr(application, '_rejected_doc_count', 0) or 0
+        application.uploaded_doc_count = uploaded
+        application.verified_doc_count = verified
+        application.rejected_doc_count = rejected
+        application.pending_doc_count = max(0, uploaded - verified - rejected)
+        if not application._uploaded_doc_count:
+            application.verification_status_label = 'No Docs'
+            application.verification_status_class = 'bg-secondary'
+        elif application._rejected_doc_count:
+            application.verification_status_label = 'Rejected'
+            application.verification_status_class = 'bg-danger'
+        elif application._verified_doc_count >= application._uploaded_doc_count:
+            application.verification_status_label = 'Verified'
+            application.verification_status_class = 'bg-success'
+        else:
+            application.verification_status_label = 'Pending'
+            application.verification_status_class = 'bg-warning text-dark'
     
     # Preserve all current filters across pagination links
     preserve = {
@@ -253,6 +407,7 @@ def application_list(request):
         'date_range': request.GET.get('date_range', ''),
         'date_from': request.GET.get('date_from', ''),
         'date_to': request.GET.get('date_to', ''),
+        'verification_status': request.GET.get('verification_status', ''),
         'quality': request.GET.get('quality', ''),
         'institution': request.GET.get('institution', ''),
         'education_level': request.GET.get('education_level', ''),
@@ -262,7 +417,7 @@ def application_list(request):
         'batch_code': request.GET.get('batch_code', ''),
         'completion_status': request.GET.get('completion_status', ''),
     }
-    query_string = '&'.join(f'{k}={v}' for k, v in preserve.items() if v)
+    query_string = urlencode({k: v for k, v in preserve.items() if v})
     
     # Years descending, from existing records only
     years = (
@@ -294,6 +449,16 @@ def application_list(request):
         .values_list('education_branch', flat=True)
         .distinct()
     ))
+
+    # Build stream -> education_level mapping from EDUCATION_CONFIG for cascading dropdown
+    from registrations.constants import EDUCATION_CONFIG
+    import json
+    stream_to_level = {}
+    for level_key, cfg in EDUCATION_CONFIG.items():
+        for branch in cfg.get('branches', []):
+            stream_to_level[branch] = level_key
+    stream_to_level_json = json.dumps(stream_to_level)
+
     batch_codes = sorted(set(
         StudentApplication.objects.order_by()
         .exclude(batch_code__isnull=True)
@@ -309,11 +474,37 @@ def application_list(request):
     current_age_group = request.GET.get('age_group', '')
     current_batch_code = request.GET.get('batch_code', '')
     current_completion_status = request.GET.get('completion_status', '')
+    from django.contrib.auth import get_user_model
+    from .correction_views import DOC_TYPE_LABELS
+
+    staff_users = get_user_model().objects.filter(is_staff=True, is_active=True).prefetch_related(
+        'groups'
+    ).order_by('first_name', 'username')
+    for staff_user in staff_users:
+        full_name = staff_user.get_full_name().strip() or staff_user.username
+        group = staff_user.groups.first()
+        staff_user.display_label = f'{full_name} — {group.name}' if group else full_name
+
     has_more_filters = any([
         current_institution, current_education_level, current_stream,
         current_year_of_study, current_age_group, current_batch_code,
         current_completion_status,
     ])
+
+    from masterdata.models import ApplyingQualification
+    selected_program_id = (request.GET.get('program') or '').strip()
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).select_related('program').order_by(
+        'display_order', 'name'
+    )
+    if selected_program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(selected_program_id)) | Q(program__isnull=True))
+    applying_qualifications_list = [
+        (
+            aq.name,
+            f'{aq.name} ({aq.program.name})' if (aq.program and not selected_program_id) else aq.name,
+        )
+        for aq in aq_qs
+    ]
 
     context = {
         'title': 'All Applications',
@@ -322,20 +513,33 @@ def application_list(request):
         'query_string': query_string,
         'states': State.objects.filter(is_active=True).order_by('name'),
         'districts': District.objects.filter(is_active=True).order_by('name'),
-        'programs': Program.objects.filter(is_active=True),
-        'applying_qualifications': StudentApplication.APPLYING_QUALIFICATION_CHOICES,
-        'training_partners': TrainingPartner.objects.filter(is_active=True),
+        'programs': Program.objects.filter(is_active=True).order_by('display_order', 'name'),
+        'applying_qualifications': applying_qualifications_list,
+        'training_partners': TrainingPartner.objects.filter(is_active=True).order_by('display_order', 'name'),
+        'staff_users': staff_users,
+        'document_types': DOC_TYPE_LABELS.items(),
+        'can_delete_applications': (
+            request.user.is_superuser or request.user.has_perm('registrations.delete_studentapplication')
+        ),
+        'verification_statuses': [
+            {'value': 'verified', 'name': 'Verified'},
+            {'value': 'not_verified', 'name': 'Not Verified'},
+            {'value': 'pending', 'name': 'Pending'},
+            {'value': 'rejected', 'name': 'Rejected'},
+            {'value': 'no_docs', 'name': 'No Docs'},
+        ],
         'statuses': [
             {'value': 'draft', 'name': 'Draft'},
             {'value': 'submitted', 'name': 'Submitted'},
         ],
         'genders': StudentApplication.GENDER_CHOICES,
-        'categories': Community.objects.filter(is_active=True),
-        'occupations': Occupation.objects.filter(is_active=True),
+        'categories': Community.objects.filter(is_active=True).order_by('display_order', 'name'),
+        'occupations': Occupation.objects.filter(is_active=True).order_by('display_order', 'name'),
         'years': years,
         'institutions': institutions,
         'education_levels': education_levels,
         'streams': streams,
+        'stream_to_level_json': stream_to_level_json,
         'batch_codes': batch_codes,
         'has_more_filters': has_more_filters,
         'current_institution': current_institution,
@@ -361,6 +565,7 @@ def application_list(request):
         'current_date_range': request.GET.get('date_range', ''),
         'current_date_from': request.GET.get('date_from', ''),
         'current_date_to': request.GET.get('date_to', ''),
+        'current_verification_status': request.GET.get('verification_status', ''),
         'current_quality': request.GET.get('quality', ''),
         'current_quality_label': _quality_label(request.GET.get('quality', '')),
         # Display names for Active Filter chips
@@ -563,6 +768,21 @@ def application_pending(request):
     }
     query_string = '&'.join(f'{k}={v}' for k, v in preserve.items() if v)
 
+    from masterdata.models import ApplyingQualification
+    selected_program_id = (request.GET.get('program') or '').strip()
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).select_related('program').order_by(
+        'display_order', 'name'
+    )
+    if selected_program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(selected_program_id)) | Q(program__isnull=True))
+    applying_qualifications_list = [
+        (
+            aq.name,
+            f'{aq.name} ({aq.program.name})' if (aq.program and not selected_program_id) else aq.name,
+        )
+        for aq in aq_qs
+    ]
+
     context = {
         'title': 'Pending Applications',
         'page_obj': page_obj,
@@ -680,7 +900,7 @@ def application_new(request):
 
     if request.GET.get('export') == 'csv':
         import csv
-        from django.http import HttpResponse
+        from django.http import HttpResponse, JsonResponse
         response = HttpResponse(content_type='text/csv')
         response['Content-Disposition'] = 'attachment; filename="new_submitted_applications_24h.csv"'
         writer = csv.writer(response)
@@ -733,6 +953,21 @@ def application_new(request):
         'sort': request.GET.get('sort', ''),
     }
     query_string = '&'.join(f'{k}={v}' for k, v in preserve.items() if v)
+
+    from masterdata.models import ApplyingQualification
+    selected_program_id = (request.GET.get('program') or '').strip()
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).select_related('program').order_by(
+        'display_order', 'name'
+    )
+    if selected_program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(selected_program_id)) | Q(program__isnull=True))
+    applying_qualifications_list = [
+        (
+            aq.name,
+            f'{aq.name} ({aq.program.name})' if (aq.program and not selected_program_id) else aq.name,
+        )
+        for aq in aq_qs
+    ]
 
     context = {
         'title': 'New Applications — Last 24 Hours',
@@ -930,6 +1165,21 @@ def student_directory(request):
         .values_list('institution', flat=True).distinct()
     )[:300]
 
+    from masterdata.models import ApplyingQualification
+    selected_program_id = (request.GET.get('program') or '').strip()
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).select_related('program').order_by(
+        'display_order', 'name'
+    )
+    if selected_program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(selected_program_id)) | Q(program__isnull=True))
+    applying_qualifications_list = [
+        (
+            aq.name,
+            f'{aq.name} ({aq.program.name})' if (aq.program and not selected_program_id) else aq.name,
+        )
+        for aq in aq_qs
+    ]
+
     context = {
         'title': 'Student Directory',
         'page_obj': page_obj,
@@ -1030,6 +1280,21 @@ def student_profile(request, app_id):
             'detail': app.approved_by.get_full_name() if app.approved_by else '',
         })
     events.sort(key=lambda e: e['time'] or app.submission_date, reverse=True)
+
+    from masterdata.models import ApplyingQualification
+    selected_program_id = (request.GET.get('program') or '').strip()
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).select_related('program').order_by(
+        'display_order', 'name'
+    )
+    if selected_program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(selected_program_id)) | Q(program__isnull=True))
+    applying_qualifications_list = [
+        (
+            aq.name,
+            f'{aq.name} ({aq.program.name})' if (aq.program and not selected_program_id) else aq.name,
+        )
+        for aq in aq_qs
+    ]
 
     context = {
         'title': f'Student Profile — {app.full_name or app.application_number}',
@@ -1140,7 +1405,15 @@ def _advanced_search_filter(request, base):
                 qs = qs.filter(**{f'{field}__date__lte': timezone.datetime.strptime(to, '%Y-%m-%d').date()})
             except ValueError:
                 pass
-        return qs
+        assigned_to_filter = (request.GET.get('assigned_to') or '').strip()
+    if not request.user.is_superuser and 'assigned_to' not in request.GET:
+        assigned_to_filter = str(request.user.id)
+    if assigned_to_filter == 'unassigned':
+        qs = qs.filter(assigned_to__isnull=True)
+    elif assigned_to_filter.isdigit():
+        qs = qs.filter(assigned_to_id=int(assigned_to_filter))
+
+    return qs
 
     base = apply_date(base, reg_from, reg_to, 'submission_date')
     base = apply_date(base, sub_from, sub_to, 'submission_date')
@@ -1202,6 +1475,21 @@ def student_advanced_search(request):
     ]}
     filters_active = any(v for v in current.values())
     query_string = '&'.join(f'{k}={v}' for k, v in current.items() if v)
+
+    from masterdata.models import ApplyingQualification
+    selected_program_id = (request.GET.get('program') or '').strip()
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).select_related('program').order_by(
+        'display_order', 'name'
+    )
+    if selected_program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(selected_program_id)) | Q(program__isnull=True))
+    applying_qualifications_list = [
+        (
+            aq.name,
+            f'{aq.name} ({aq.program.name})' if (aq.program and not selected_program_id) else aq.name,
+        )
+        for aq in aq_qs
+    ]
 
     context = {
         'title': 'Advanced Search',
@@ -1282,6 +1570,21 @@ def student_bulk_operations(request):
     paginator = Paginator(applications, 25)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
+
+    from masterdata.models import ApplyingQualification
+    selected_program_id = (request.GET.get('program') or '').strip()
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).select_related('program').order_by(
+        'display_order', 'name'
+    )
+    if selected_program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(selected_program_id)) | Q(program__isnull=True))
+    applying_qualifications_list = [
+        (
+            aq.name,
+            f'{aq.name} ({aq.program.name})' if (aq.program and not selected_program_id) else aq.name,
+        )
+        for aq in aq_qs
+    ]
 
     context = {
         'title': 'Bulk Operations',
@@ -1483,6 +1786,21 @@ def bulk_print(request):
     applications = StudentApplication.objects.filter(id__in=id_list).select_related(
         'program_opting', 'status', 'verification_status', 'state', 'district', 'qualification'
     ).order_by('-submission_date')
+    from masterdata.models import ApplyingQualification
+    selected_program_id = (request.GET.get('program') or '').strip()
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).select_related('program').order_by(
+        'display_order', 'name'
+    )
+    if selected_program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(selected_program_id)) | Q(program__isnull=True))
+    applying_qualifications_list = [
+        (
+            aq.name,
+            f'{aq.name} ({aq.program.name})' if (aq.program and not selected_program_id) else aq.name,
+        )
+        for aq in aq_qs
+    ]
+
     context = {'title': 'Print Selected Students', 'applications': applications, 'now': timezone.now()}
     return render(request, 'dashboard/student_print.html', context)
 
@@ -1534,6 +1852,21 @@ def export_center(request):
 
     # Application export filter dropdown data
     filters = _export_center_filters(request)
+
+    from masterdata.models import ApplyingQualification
+    selected_program_id = (request.GET.get('program') or '').strip()
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).select_related('program').order_by(
+        'display_order', 'name'
+    )
+    if selected_program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(selected_program_id)) | Q(program__isnull=True))
+    applying_qualifications_list = [
+        (
+            aq.name,
+            f'{aq.name} ({aq.program.name})' if (aq.program and not selected_program_id) else aq.name,
+        )
+        for aq in aq_qs
+    ]
 
     context = {
         'title': 'Export Center',
@@ -1625,6 +1958,14 @@ def _apply_export_filters(base, f):
             qs = qs.filter(submission_date__date__lte=timezone.datetime.strptime(f['date_to'], '%Y-%m-%d').date())
         except ValueError:
             pass
+    assigned_to_filter = (request.GET.get('assigned_to') or '').strip()
+    if not request.user.is_superuser and 'assigned_to' not in request.GET:
+        assigned_to_filter = str(request.user.id)
+    if assigned_to_filter == 'unassigned':
+        qs = qs.filter(assigned_to__isnull=True)
+    elif assigned_to_filter.isdigit():
+        qs = qs.filter(assigned_to_id=int(assigned_to_filter))
+
     return qs
 
 
@@ -2952,6 +3293,14 @@ def _apply_report_filters(qs, f):
         qs = qs.filter(religion_id=f['religion'])
     if f['occupation']:
         qs = qs.filter(occupation_id=f['occupation'])
+    assigned_to_filter = (request.GET.get('assigned_to') or '').strip()
+    if not request.user.is_superuser and 'assigned_to' not in request.GET:
+        assigned_to_filter = str(request.user.id)
+    if assigned_to_filter == 'unassigned':
+        qs = qs.filter(assigned_to__isnull=True)
+    elif assigned_to_filter.isdigit():
+        qs = qs.filter(assigned_to_id=int(assigned_to_filter))
+
     return qs
 
 
@@ -3716,4 +4065,529 @@ def bulk_verify(request):
         _write_audit_log(request, 'BULK_VERIFY', f'Verified {processed} application(s).', ids)
 
     return JsonResponse({'processed': processed, 'skipped': skipped})
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+@csrf_protect
+@require_POST
+def applications_bulk_action(request):
+    """Run a confirmed bulk action against explicitly selected applications."""
+    import csv
+    import io
+    import re
+    import secrets
+    import zipfile
+    from datetime import timedelta
+
+    from django.contrib.auth import get_user_model
+    from django.core.exceptions import PermissionDenied
+    from django.http import HttpResponse, JsonResponse
+    from django.shortcuts import redirect
+    from django.urls import reverse
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from masterdata.models import ApplicationStatus, EducationalInstitution
+    from registrations.models import (
+        CorrectionNotificationLog,
+        DocumentCorrectionRequest,
+        DocumentVerification,
+    )
+    from utilities.export_generator import EXPORT_COLUMNS, extract_application_row
+
+    action = (request.POST.get('action') or '').strip()
+    next_url = (request.POST.get('next') or '').strip()
+    applications_url = reverse('application_list')
+    if (
+        not next_url.startswith(applications_url)
+        or not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()})
+    ):
+        next_url = applications_url
+
+    raw_ids = request.POST.getlist('selected_ids') + request.POST.getlist('selected_ids[]')
+    selected_ids = []
+    for raw_id in raw_ids:
+        try:
+            selected_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if selected_id > 0 and selected_id not in selected_ids:
+            selected_ids.append(selected_id)
+    apps = list(
+        StudentApplication.objects.filter(id__in=selected_ids, is_archived=False)
+        .select_related('status', 'program_opting', 'training_partner', 'assigned_to')
+        .prefetch_related('documents', 'document_verifications')
+        .order_by('id')
+    )
+    app_ids = [app.id for app in apps]
+
+    if not apps:
+        messages.warning(request, 'Please select at least one available application.')
+        return redirect(next_url)
+    if request.POST.get('confirmed') != 'yes':
+        messages.error(request, 'Confirm the selected bulk action before submitting it.')
+        return redirect(next_url)
+
+    if action == 'delete' and request.POST.get('confirm_count') != str(len(apps)):
+        messages.error(request, 'The selected application count changed. Review the selection and confirm again.')
+        return redirect(next_url)
+
+    if action == 'delete' and not (
+        request.user.is_superuser or request.user.has_perm('registrations.delete_studentapplication')
+    ):
+        raise PermissionDenied('Only an administrator with delete permission can permanently delete applications.')
+
+    def audit(action_name, detail=''):
+        from dashboard.models import AuditLog
+
+        AuditLog.objects.create(
+            user=request.user,
+            action=action_name,
+            detail=f'Affected count: {len(app_ids)}. {detail}'.strip()[:2000],
+            application_ids=','.join(str(app_id) for app_id in app_ids),
+        )
+
+    if action in ('mark_verified', 'mark_pending', 'reject_documents'):
+        from dashboard.verify_details_views import get_application_documents
+
+        reason = (request.POST.get('reason') or '').strip()
+        if action == 'reject_documents' and not reason:
+            messages.error(request, 'Enter a rejection reason for the selected documents.')
+            return redirect(next_url)
+        updated_apps = 0
+        skipped_apps = 0
+        now = timezone.now()
+        for app in apps:
+            discovered = get_application_documents(app)
+            if not discovered:
+                skipped_apps += 1
+                continue
+            verification_ids = [item['verification'].id for item in discovered]
+            updates = {
+                'status': 'verified' if action == 'mark_verified' else (
+                    'pending' if action == 'mark_pending' else 'not_verified'
+                ),
+                'verified_by': request.user if action != 'mark_pending' else None,
+                'remark': reason if action == 'reject_documents' else '',
+                'updated_at': now,
+            }
+            DocumentVerification.objects.filter(id__in=verification_ids).update(**updates)
+            updated_apps += 1
+        labels = {
+            'mark_verified': 'Marked documents Verified',
+            'mark_pending': 'Reset documents to Pending',
+            'reject_documents': 'Rejected selected documents',
+        }
+        audit(f'BULK_DOCUMENT_{action.upper()}', labels[action])
+        message = f'{labels[action]} for {updated_apps} application(s).'
+        if skipped_apps:
+            message += f' Skipped {skipped_apps} with no uploaded documents.'
+        messages.success(request, message)
+        return redirect(next_url)
+
+    if action == 'request_reupload':
+        from dashboard.correction_views import DOC_TYPE_LABELS
+        from django.urls import reverse as reverse_url
+        from utils.email_service import send_portal_email
+
+        target_doc = (request.POST.get('doc_type') or '').strip()
+        reason = (request.POST.get('reason') or '').strip()
+        if target_doc != 'all_pending' and target_doc not in DOC_TYPE_LABELS:
+            messages.error(request, 'Select a valid document type for the re-upload request.')
+            return redirect(next_url)
+        from dashboard.verify_details_views import get_application_documents
+
+        sent = skipped = failed = 0
+        for app in apps:
+            discovered_documents = get_application_documents(app)
+            if not (app.email or '').strip():
+                skipped += 1
+                continue
+            if target_doc == 'all_pending':
+                target_verifications = [
+                    item for item in DocumentVerification.objects.filter(
+                        application=app,
+                        document_type__in=[document['document_type'] for document in discovered_documents],
+                    )
+                    if item.status in ('pending', 'not_verified')
+                ]
+                if not target_verifications:
+                    skipped += 1
+                    continue
+            else:
+                target_verifications = [{
+                    'document_type': target_doc,
+                    'document_label': DOC_TYPE_LABELS[target_doc],
+                }]
+            sent_for_app = False
+            for item in target_verifications:
+                doc_type = item.document_type if isinstance(item, DocumentVerification) else item['document_type']
+                label = item.document_label if isinstance(item, DocumentVerification) else item['document_label']
+                existing = DocumentCorrectionRequest.objects.filter(
+                    application=app,
+                    document_type=doc_type,
+                    status__in=('reupload_requested', 'pending_reupload'),
+                ).first()
+                if existing:
+                    continue
+                prior_doc = app.documents.filter(doc_type__iexact=doc_type).first()
+                institution = EducationalInstitution.objects.filter(
+                    name__iexact=(app.institution or '').strip()
+                ).first() if app.institution else None
+                correction = DocumentCorrectionRequest.objects.create(
+                    application=app,
+                    document_type=doc_type,
+                    document_label=label,
+                    reason=reason,
+                    status='pending_reupload',
+                    access_token=secrets.token_urlsafe(32),
+                    token_expires_at=timezone.now() + timedelta(days=14),
+                    requested_by=request.user,
+                    requested_by_role='admin',
+                    institution=institution,
+                    previous_document_path=prior_doc.original_file.name if prior_doc and prior_doc.original_file else '',
+                )
+                upload_url = request.build_absolute_uri(
+                    reverse_url('student_correction_upload', kwargs={'token': correction.access_token})
+                )
+                body = (
+                    f"Dear {app.full_name or 'Student'},\n\n"
+                    f"Please re-upload your {label} for application {app.application_number or app.id}.\n"
+                    f"Remarks: {reason or 'Please upload a clear, valid copy of the document.'}\n\n"
+                    f"Secure upload link: {upload_url}\n\nRegards,\nCSC Admin Team"
+                )
+                email_ok, email_message = send_portal_email(
+                    'Action Required: Document Re-upload',
+                    body,
+                    [app.email],
+                )
+                CorrectionNotificationLog.objects.create(
+                    correction_request=correction,
+                    recipient_email=app.email,
+                    sent_by=request.user,
+                    status='sent' if email_ok else 'failed',
+                    error_message='' if email_ok else email_message[:500],
+                )
+                sent_for_app = sent_for_app or email_ok
+                if not email_ok:
+                    failed += 1
+            if sent_for_app:
+                sent += 1
+            else:
+                skipped += 1
+        audit('BULK_REQUEST_REUPLOAD', f'Re-upload emails sent to {sent} student(s).')
+        message = f'Sent re-upload requests to {sent} student(s). Skipped {skipped}; email failures: {failed}.'
+        if sent and not failed:
+            messages.success(request, message)
+        else:
+            messages.warning(request, message)
+        return redirect(next_url)
+
+    if action == 'assign_user':
+        from dashboard.verify_details_views import send_assignment_notification_email
+
+        user_id = (request.POST.get('assigned_to') or '').strip()
+        staff_user = get_user_model().objects.filter(
+            pk=user_id, is_staff=True, is_active=True
+        ).first()
+        if not staff_user:
+            messages.error(request, 'Select an active staff member.')
+            return redirect(next_url)
+        note = (request.POST.get('assignment_note') or '').strip()
+        now = timezone.now()
+        StudentApplication.objects.filter(id__in=app_ids).update(
+            assigned_to=staff_user,
+            assigned_by=request.user,
+            assigned_at=now,
+            assignment_note=note,
+        )
+        staff_name = staff_user.get_full_name().strip() or staff_user.username
+        email_ok, email_status, email_msg, college_summary = send_assignment_notification_email(
+            request, staff_user, apps, assignment_note=note, assigned_at=now
+        )
+        audit(
+            'APPLICATION_ASSIGNED',
+            f'Assigned to {staff_name} | Colleges: {college_summary} | Email: {email_status} ({email_msg})',
+        )
+        if email_status == 'no_email':
+            messages.warning(request, email_msg)
+        elif email_ok:
+            messages.success(
+                request,
+                f'Assigned {len(app_ids)} application(s) to {staff_name}. Notification email sent to {staff_user.email}.',
+            )
+        else:
+            messages.warning(
+                request,
+                f'Assigned {len(app_ids)} application(s) to {staff_name}, but notification email failed: {email_msg}',
+            )
+        return redirect(next_url)
+
+    if action == 'unassign_user':
+        StudentApplication.objects.filter(id__in=app_ids).update(
+            assigned_to=None, assigned_by=None, assigned_at=None, assignment_note=''
+        )
+        audit('BULK_UNASSIGN_USER', 'Cleared staff assignments.')
+        messages.success(request, f'Unassigned staff from {len(app_ids)} application(s).')
+        return redirect(next_url)
+
+    if action in ('status_submitted', 'status_draft'):
+        target_code = 'SUBMITTED' if action == 'status_submitted' else 'INCOMPLETE'
+        target_name = 'Submitted' if action == 'status_submitted' else 'Incomplete'
+        target_status, _ = ApplicationStatus.objects.get_or_create(
+            code=target_code, defaults={'name': target_name}
+        )
+        now = timezone.now()
+        for app in apps:
+            app.status = target_status
+            fields = ['status']
+            if action == 'status_submitted' and not app.submitted_at:
+                app.submitted_at = now
+                fields.append('submitted_at')
+            app.save(update_fields=fields)
+        audit('BULK_SET_STATUS', f'Set application status to {target_name}.')
+        messages.success(request, f'Updated {len(app_ids)} application(s) to {target_name}.')
+        return redirect(next_url)
+
+    if action in ('assign_training_partner', 'assign_program'):
+        field_name = 'training_partner' if action == 'assign_training_partner' else 'program_opting'
+        model = TrainingPartner if action == 'assign_training_partner' else Program
+        object_id = (request.POST.get('masterdata_id') or '').strip()
+        selected_object = model.objects.filter(pk=object_id, is_active=True).first()
+        if not selected_object:
+            messages.error(request, 'Select a valid active master-data option.')
+            return redirect(next_url)
+        StudentApplication.objects.filter(id__in=app_ids).update(**{field_name: selected_object})
+        audit('BULK_UPDATE_TRAINING_PARTNER' if field_name == 'training_partner' else 'BULK_UPDATE_PROGRAM',
+              f'Updated {field_name} to {selected_object}.')
+        messages.success(request, f'Updated {field_name.replace("_", " ")} for {len(app_ids)} application(s).')
+        return redirect(next_url)
+
+    if action == 'send_custom_email':
+        subject = (request.POST.get('subject') or '').strip()[:200]
+        email_body = (request.POST.get('message') or '').strip()
+        if not subject or not email_body:
+            messages.error(request, 'Subject and message are required.')
+            return redirect(next_url)
+        from utils.email_service import send_portal_email
+
+        sent = failed = skipped = 0
+        for app in apps:
+            recipient = (app.email or '').strip()
+            if not recipient:
+                skipped += 1
+                continue
+            rendered_body = email_body.replace('{{ student_name }}', app.full_name or '')
+            rendered_body = rendered_body.replace('{{ app_no }}', app.application_number or '')
+            ok, _error = send_portal_email(subject, rendered_body, [recipient])
+            if ok:
+                sent += 1
+            else:
+                failed += 1
+        audit('BULK_CUSTOM_EMAIL', f'Sent {sent} custom email(s); failed {failed}; missing email {skipped}.')
+        message = f'Sent {sent} email(s). Failed: {failed}; skipped without email: {skipped}.'
+        if sent and not failed:
+            messages.success(request, message)
+        else:
+            messages.warning(request, message)
+        return redirect(next_url)
+
+    if action in ('copy_emails', 'copy_mobiles'):
+        value = 'emails' if action == 'copy_emails' else 'mobile numbers'
+        audit(f'BULK_COPY_{action.upper()}', f'Copied selected {value} in the browser.')
+        messages.success(request, f'Audit recorded for copying selected {value}.')
+        return JsonResponse({'ok': True})
+
+    if action in ('download_compressed', 'download_original'):
+        output = io.BytesIO()
+        files_added = 0
+        with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for app in apps:
+                folder = re.sub(r'[^\w-]+', '_', app.application_number or f'App_{app.id}')
+                for doc in app.documents.all():
+                    file_field = doc.compressed_file if action == 'download_compressed' else doc.original_file
+                    if not file_field or not file_field.name:
+                        continue
+                    try:
+                        with file_field.open('rb') as source:
+                            filename = re.sub(r'[^\w.-]+', '_', file_field.name.rsplit('/', 1)[-1])
+                            doc_folder = re.sub(r'[^\w-]+', '_', doc.doc_type or '') or 'document'
+                            archive.writestr(f'{folder}/{doc_folder}/{doc.id}_{filename}', source.read())
+                            files_added += 1
+                    except FileNotFoundError:
+                        continue
+        if not files_added:
+            audit(
+                'BULK_DOWNLOAD_COMPRESSED' if action == 'download_compressed' else 'BULK_DOWNLOAD_ORIGINAL',
+                'No matching document files were available to download.',
+            )
+            messages.warning(request, 'No matching uploaded documents were found for the selected applications.')
+            return redirect(next_url)
+        audit('BULK_DOWNLOAD_COMPRESSED' if action == 'download_compressed' else 'BULK_DOWNLOAD_ORIGINAL',
+              f'Downloaded {files_added} document file(s).')
+        output.seek(0)
+        suffix = 'compressed' if action == 'download_compressed' else 'original'
+        response = HttpResponse(output.getvalue(), content_type='application/zip')
+        response['Content-Disposition'] = f'attachment; filename="selected_{suffix}_documents_{timezone.localtime():%Y%m%d_%H%M%S}.zip"'
+        return response
+
+    if action in ('export_excel', 'export_csv', 'export_verification_summary'):
+        from django.urls import reverse as reverse_url
+        from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Font, PatternFill
+        from openpyxl.utils import get_column_letter
+
+        apps_for_export = list(
+            StudentApplication.objects.filter(id__in=app_ids)
+            .select_related(
+                'religion', 'community', 'marital_status', 'ex_serviceman', 'occupation',
+                'country', 'state', 'district', 'program_opting', 'qualification',
+                'status', 'verification_status', 'training_partner', 'assigned_to',
+            )
+            .prefetch_related('documents', 'document_verifications')
+            .order_by('id')
+        )
+        if action == 'export_csv':
+            output = io.StringIO()
+            writer = csv.writer(output)
+            writer.writerow(['Application Number'] + EXPORT_COLUMNS + ['Verification Summary', 'Admin Verify URL'])
+            for app in apps_for_export:
+                uploaded = {
+                    doc.doc_type for doc in app.documents.all()
+                    if (doc.original_file and doc.original_file.name) or (doc.compressed_file and doc.compressed_file.name)
+                }
+                verifications = {item.document_type: item.status for item in app.document_verifications.all()}
+                summary = _application_verification_summary(uploaded, verifications)
+                verify_url = request.build_absolute_uri(reverse_url('verify_details_student', args=[app.id]))
+                writer.writerow([
+                    app.application_number or app.id,
+                    *extract_application_row(app, request),
+                    summary,
+                    verify_url,
+                ])
+            audit('BULK_EXPORT_CSV', 'Exported selected applications as CSV.')
+            response = HttpResponse(output.getvalue(), content_type='text/csv; charset=utf-8')
+            response['Content-Disposition'] = 'attachment; filename="selected_applications.csv"'
+            return response
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = 'Verification Summary' if action == 'export_verification_summary' else 'Selected Students'
+        if action == 'export_verification_summary':
+            headers = ['App No', 'Name', 'College', 'Assigned To', 'Verified', 'Pending', 'Rejected', 'Total']
+        else:
+            document_types = sorted({
+                doc.doc_type for app in apps_for_export for doc in app.documents.all()
+                if (doc.original_file and doc.original_file.name) or (doc.compressed_file and doc.compressed_file.name)
+            })
+            headers = [
+                'Application Number', *EXPORT_COLUMNS, 'Verification Summary', 'Admin Verify URL',
+                *[f'{doc_type} Document URL' for doc_type in document_types],
+            ]
+        ws.append(headers)
+        header_fill = PatternFill(fill_type='solid', fgColor='1E3A8A')
+        for cell in ws[1]:
+            cell.font = Font(bold=True, color='FFFFFF')
+            cell.fill = header_fill
+            cell.alignment = Alignment(wrap_text=True, vertical='center')
+        ws.freeze_panes = 'A2'
+        for app in apps_for_export:
+            documents = [
+                doc for doc in app.documents.all()
+                if (doc.original_file and doc.original_file.name) or (doc.compressed_file and doc.compressed_file.name)
+            ]
+            uploaded = {doc.doc_type for doc in documents}
+            verifications = {item.document_type: item.status for item in app.document_verifications.all()}
+            counts = _application_verification_counts(uploaded, verifications)
+            if action == 'export_verification_summary':
+                ws.append([
+                    app.application_number or app.id,
+                    app.full_name or '',
+                    app.institution or '',
+                    app.assigned_to.get_full_name().strip() or app.assigned_to.username if app.assigned_to else '',
+                    counts['verified'], counts['pending'], counts['rejected'], counts['total'],
+                ])
+                continue
+            verify_url = request.build_absolute_uri(reverse_url('verify_details_student', args=[app.id]))
+            row = [
+                app.application_number or app.id,
+                *extract_application_row(app, request),
+                _application_verification_summary(uploaded, verifications),
+                verify_url,
+            ]
+            file_urls = {}
+            for doc in documents:
+                file_field = doc.original_file or doc.compressed_file
+                if file_field and file_field.name:
+                    try:
+                        file_urls.setdefault(doc.doc_type, request.build_absolute_uri(file_field.url))
+                    except ValueError:
+                        continue
+            row.extend(file_urls.get(doc_type, '') for doc_type in document_types)
+            ws.append(row)
+            current_row = ws.max_row
+            verify_cell = ws.cell(row=current_row, column=len(EXPORT_COLUMNS) + 3)
+            verify_cell.hyperlink = verify_url
+            verify_cell.style = 'Hyperlink'
+            for offset, doc_type in enumerate(document_types, start=len(EXPORT_COLUMNS) + 4):
+                cell = ws.cell(row=current_row, column=offset)
+                if cell.value:
+                    cell.hyperlink = cell.value
+                    cell.style = 'Hyperlink'
+            for cell in ws[current_row]:
+                if isinstance(cell.value, str) and cell.value.startswith('http'):
+                    cell.hyperlink = cell.value
+                    cell.style = 'Hyperlink'
+        ws.auto_filter.ref = ws.dimensions
+        for column_index, header in enumerate(headers, start=1):
+            ws.column_dimensions[get_column_letter(column_index)].width = min(max(len(str(header)) + 3, 14), 40)
+        out = io.BytesIO()
+        wb.save(out)
+        audit('BULK_EXPORT_VERIFICATION_SUMMARY' if action == 'export_verification_summary' else 'BULK_EXPORT_EXCEL',
+              'Exported selected applications as Excel.')
+        response = HttpResponse(
+            out.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = 'attachment; filename="selected_applications.xlsx"'
+        return response
+
+    if action == 'archive':
+        updated = StudentApplication.objects.filter(id__in=app_ids).update(is_archived=True)
+        audit('BULK_ARCHIVE', 'Soft-archived selected applications.')
+        messages.success(request, f'Archived {updated} application(s). They remain available in the database.')
+        return redirect(next_url)
+
+    if action == 'delete':
+        count = len(app_ids)
+        StudentApplication.objects.filter(id__in=app_ids).delete()
+        audit('BULK_DELETE', 'Permanently deleted selected applications.')
+        messages.success(request, f'Permanently deleted {count} application(s).')
+        return redirect(next_url)
+
+    messages.error(request, 'Unknown bulk action.')
+    return redirect(next_url)
+
+
+def _application_verification_counts(uploaded_types, verification_statuses):
+    """Return counts using uploaded document types, treating missing reviews as pending."""
+    verified = sum(1 for doc_type in uploaded_types if verification_statuses.get(doc_type) == 'verified')
+    rejected = sum(1 for doc_type in uploaded_types if verification_statuses.get(doc_type) == 'not_verified')
+    total = len(uploaded_types)
+    return {
+        'verified': verified,
+        'rejected': rejected,
+        'pending': total - verified - rejected,
+        'total': total,
+    }
+
+
+def _application_verification_summary(uploaded_types, verification_statuses):
+    counts = _application_verification_counts(uploaded_types, verification_statuses)
+    if counts['total'] == 0:
+        return 'No Docs'
+    if counts['rejected']:
+        return 'Rejected'
+    if counts['verified'] == counts['total']:
+        return 'Verified'
+    return 'Pending'
 

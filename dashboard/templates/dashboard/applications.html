@@ -4,6 +4,9 @@
 {% block title %}{{ title }} | Dashboard{% endblock %}
 
 {% block extra_css %}
+<!-- Tom Select CSS (lightweight searchable select) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" crossorigin="anonymous">
+
 <style>
     /* Selection column is intentionally narrow */
     .sel-col { width: 40px; text-align: center; }
@@ -24,6 +27,168 @@
     }
     @media (max-width: 767.98px) {
         .bulk-toolbar { top: 60px; }
+    }
+
+    /* Bulk Actions dropdown - internally scrollable, never cut off */
+    .bulk-actions-menu {
+        max-height: min(65vh, 460px);
+        overflow-y: auto;
+        overflow-x: hidden;
+        scroll-behavior: smooth;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* Columns Visibility Toggle Dropdown */
+    .columns-dropdown-wrapper {
+        position: relative;
+        display: inline-block;
+    }
+    .columns-dropdown-menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 6px);
+        width: 270px;
+        background: #ffffff;
+        border: 1px solid #d1d5db;
+        border-radius: 0.5rem;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+        z-index: 1050;
+        opacity: 0;
+        visibility: hidden;
+        transform: translateY(-4px);
+        transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+    }
+    .columns-dropdown-menu.show {
+        opacity: 1;
+        visibility: visible;
+        transform: translateY(0);
+    }
+    .columns-toggle-list {
+        max-height: 360px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: #cbd5e1 transparent;
+    }
+    .columns-toggle-list::-webkit-scrollbar {
+        width: 6px;
+    }
+    .columns-toggle-list::-webkit-scrollbar-thumb {
+        background-color: #cbd5e1;
+        border-radius: 999px;
+    }
+    .columns-toggle-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.45rem 0.75rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+        border-radius: 0.25rem;
+        user-select: none;
+    }
+    .columns-toggle-item:hover {
+        background-color: #f3f4f6;
+    }
+    /* Material UI Pill Toggle Switch */
+    .mui-switch {
+        position: relative;
+        display: inline-block;
+        width: 34px;
+        height: 14px;
+        flex-shrink: 0;
+    }
+    .mui-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+        position: absolute;
+        margin: 0;
+    }
+    .mui-switch-track {
+        display: inline-block;
+        width: 34px;
+        height: 14px;
+        border-radius: 999px;
+        background-color: #cbd5e1;
+        position: relative;
+        transition: background-color 180ms ease;
+    }
+    .mui-switch-thumb {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background-color: #ffffff;
+        position: absolute;
+        top: -3px;
+        left: 0;
+        transform: translateX(-2px);
+        transition: transform 180ms ease, background-color 180ms ease;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
+    .mui-switch input:checked + .mui-switch-track {
+        background-color: rgba(37, 99, 235, 0.45);
+    }
+    .mui-switch input:checked + .mui-switch-track .mui-switch-thumb {
+        background-color: #2563eb;
+        transform: translateX(16px);
+    }
+
+    /* Tom Select styling to match dashboard filter bar */
+    .ts-wrapper {
+        border-radius: 8px !important;
+        border-color: #d1d5db !important;
+        box-shadow: none !important;
+    }
+    .ts-wrapper:focus-within {
+        border-color: #0d6efd !important;
+        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25) !important;
+    }
+    .ts-control {
+        border-radius: 8px !important;
+        border-color: #d1d5db !important;
+        min-height: 38px !important;
+        padding: 0.375rem 0.75rem !important;
+    }
+    .ts-control input {
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .ts-dropdown {
+        border-radius: 8px !important;
+        border-color: #d1d5db !important;
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
+        margin-top: 2px !important;
+    }
+    .ts-dropdown .option {
+        padding: 0.5rem 0.75rem !important;
+    }
+    .ts-dropdown .option:hover,
+    .ts-dropdown .option.selected,
+    .ts-dropdown .option.active {
+        background-color: #e7f1ff !important;
+        color: #0d6efd !important;
+    }
+    .ts-dropdown .create {
+        padding: 0.5rem 0.75rem !important;
+        color: #6c757d !important;
+    }
+    /* Clear button (×) inside Tom Select */
+    .ts-control .remove {
+        margin-left: 0.5rem !important;
+        color: #6c757d !important;
+        opacity: 0.7;
+    }
+    .ts-control .remove:hover {
+        opacity: 1;
+        color: #dc3545 !important;
+    }
+    /* Hide the original select (Tom Select replaces it) */
+    select.tom-selected {
+        display: none !important;
     }
 </style>
 {% endblock %}
@@ -48,7 +213,7 @@
                     <label for="search" class="form-label">Search</label>
                     <input type="text" class="form-control" id="search" name="search" value="{{ current_search }}" placeholder="App No, Name, Mobile, Email...">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label for="state" class="form-label">State</label>
                     <select id="state" name="state" class="form-select">
                         <option value="">All States</option>
@@ -57,7 +222,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label for="district" class="form-label">District</label>
                     <select id="district" name="district" class="form-select">
                         <option value="">All Districts</option>
@@ -72,6 +237,15 @@
                         <option value="">All Programs</option>
                         {% for prog in programs %}
                         <option value="{{ prog.id }}" {% if current_program == prog.id|stringformat:"s" %}selected{% endif %}>{{ prog.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="verification_status" class="form-label">Verification Status</label>
+                    <select id="verification_status" name="verification_status" class="form-select">
+                        <option value="">All</option>
+                        {% for verification in verification_statuses %}
+                        <option value="{{ verification.value }}" {% if current_verification_status == verification.value %}selected{% endif %}>{{ verification.name }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -144,21 +318,31 @@
                 </div>
                 <div class="col-md-3">
                     <label for="date_range" class="form-label">Submission Date</label>
-                    <div class="d-flex gap-2">
-                        <select id="date_range" name="date_range" class="form-select">
+                    <div class="d-flex flex-wrap gap-2 align-items-end">
+                        <select id="date_range" name="date_range" class="form-select flex-grow-1">
                             <option value="">All Dates</option>
                             <option value="today" {% if current_date_range == 'today' %}selected{% endif %}>Today</option>
-                            <option value="yesterday" {% if current_date_range == 'yesterday' %}selected{% endif %}>Yesterday</option>
+                            <option value="last24h" {% if current_date_range == 'last24h' %}selected{% endif %}>Last 24 Hours</option>
                             <option value="last7" {% if current_date_range == 'last7' %}selected{% endif %}>Last 7 Days</option>
                             <option value="last30" {% if current_date_range == 'last30' %}selected{% endif %}>Last 30 Days</option>
+                            <option value="yesterday" {% if current_date_range == 'yesterday' %}selected{% endif %}>Yesterday</option>
                             <option value="this_month" {% if current_date_range == 'this_month' %}selected{% endif %}>This Month</option>
                             <option value="custom" {% if current_date_range == 'custom' %}selected{% endif %}>Custom Range</option>
                         </select>
+                        <div id="customDateRange" class="d-flex flex-grow-1 gap-2">
+                            <div class="flex-fill">
+                                <label for="date_from" class="form-label small mb-1">From Date</label>
+                                <input type="date" class="form-control form-control-sm" id="date_from" name="date_from" value="{{ current_date_from }}">
+                            </div>
+                            <div class="flex-fill">
+                                <label for="date_to" class="form-label small mb-1">To Date</label>
+                                <input type="date" class="form-control form-control-sm" id="date_to" name="date_to" value="{{ current_date_to }}">
+                            </div>
+                        </div>
                     </div>
-                    <div id="customDateRange" class="d-flex gap-2 mt-2 {% if current_date_range != 'custom' %}d-none{% endif %}">
-                        <input type="date" class="form-control form-control-sm" id="date_from" name="date_from" value="{{ current_date_from }}">
-                        <span class="align-self-center text-muted">to</span>
-                        <input type="date" class="form-control form-control-sm" id="date_to" name="date_to" value="{{ current_date_to }}">
+                    <!-- Inline validation warning for reversed dates -->
+                    <div id="dateRangeWarning" class="form-text text-danger d-none mt-1 small">
+                        <i class="bi bi-exclamation-triangle me-1"></i>From Date cannot be after To Date.
                     </div>
                 </div>
 
@@ -185,7 +369,7 @@
                         </div>
                         <div class="col-md-3">
                             <label for="stream" class="form-label">Stream / Branch</label>
-                            <select id="stream" name="stream" class="form-select">
+                            <select id="stream" name="stream" class="form-select" data-stream-to-level='{{ stream_to_level_json|escapejs }}'>
                                 <option value="">All Streams</option>
                                 {% for st in streams %}
                                 <option value="{{ st }}" {% if current_stream == st %}selected{% endif %}>{{ st }}</option>
@@ -245,7 +429,7 @@
 </div>
 
 <!-- Active Filter Summary -->
-{% if current_search or current_state or current_district or current_program or current_applying_qualification or current_qualification or current_training_partner or current_status or current_gender or current_category or current_occupation or current_year or current_date_range or current_date_from or current_date_to or current_quality %}
+{% if current_search or current_state or current_district or current_program or current_applying_qualification or current_qualification or current_training_partner or current_status or current_verification_status or current_gender or current_category or current_occupation or current_year or current_date_range or current_date_from or current_date_to or current_quality %}
 <div class="card border-primary-subtle bg-primary-subtle bg-opacity-10 mb-3">
     <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
         <span class="fw-bold"><i class="bi bi-funnel-fill me-1"></i>Active Filters:</span>
@@ -257,6 +441,7 @@
         {% if current_qualification_name %}<span class="badge bg-primary">Qualification: {{ current_qualification_name }}</span>{% endif %}
         {% if current_training_partner_name %}<span class="badge bg-primary">Training Partner: {{ current_training_partner_name }}</span>{% endif %}
         {% if current_status == 'draft' %}<span class="badge bg-primary">Status: Draft</span>{% elif current_status == 'submitted' %}<span class="badge bg-primary">Status: Submitted</span>{% endif %}
+        {% if current_verification_status %}<span class="badge bg-primary">Verification: {{ current_verification_status|title }}</span>{% endif %}
         {% if current_gender %}<span class="badge bg-primary">Gender: {{ current_gender }}</span>{% endif %}
         {% if current_category_name %}<span class="badge bg-primary">Category: {{ current_category_name }}</span>{% endif %}
         {% if current_occupation_name %}<span class="badge bg-primary">Occupation: {{ current_occupation_name }}</span>{% endif %}
@@ -270,40 +455,159 @@
 {% endif %}
 
 <!-- Bulk Selection Toolbar (hidden until rows are selected) -->
-{% csrf_token %}
 <div id="bulkToolbar" class="bulk-toolbar d-none p-2 px-3 mb-3">
-    <div class="d-flex flex-wrap align-items-center gap-2">
-        <span class="fw-bold" id="selectionCount">0 applications selected</span>
-        <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
-            <button type="button" id="clearSelectionBtn" class="btn btn-sm btn-outline-secondary">
-                <i class="bi bi-x-lg me-1"></i>Clear Selection
-            </button>
-            <div class="dropdown">
-                <button class="btn btn-sm btn-primary dropdown-toggle" type="button" id="bulkActionsDropdown" data-bs-toggle="dropdown" aria-expanded="false" disabled>
-                    <i class="bi bi-list-check me-1"></i>Bulk Actions
+    <form id="bulkActionForm" method="post" action="{% url 'applications_bulk_action' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" id="bulkActionName">
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <input type="hidden" name="confirmed" id="bulkConfirmed" value="">
+        <input type="hidden" name="confirm_count" id="bulkConfirmCount" value="">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-bold" id="selectionCount">0 students selected</span>
+            <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
+                <button type="button" id="clearSelectionBtn" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-x-lg me-1"></i>Clear Selection
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow" aria-labelledby="bulkActionsDropdown">
-                    <li><h6 class="dropdown-header">Export Selected</h6></li>
-                    <li><a class="dropdown-item bulk-action" href="#" data-action="export" data-format="csv"><i class="bi bi-filetype-csv me-2"></i>Export as CSV</a></li>
-                    <li><a class="dropdown-item bulk-action" href="#" data-action="export" data-format="excel"><i class="bi bi-file-earmark-excel me-2"></i>Export as Excel</a></li>
-                    <li><hr class="dropdown-divider"></li>
-                    <li><a class="dropdown-item bulk-action" href="#" data-action="download-docs"><i class="bi bi-file-earmark-zip me-2"></i>Download Selected Documents</a></li>
-                    <li><a class="dropdown-item bulk-action" href="#" data-action="mark-correction"><i class="bi bi-pencil-square me-2"></i>Mark for Correction</a></li>
-                </ul>
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-primary dropdown-toggle" type="button" id="bulkActionsDropdown" data-bs-toggle="dropdown" aria-expanded="false" disabled>
+                        <i class="bi bi-list-check me-1"></i>Bulk Actions
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow bulk-actions-menu" aria-labelledby="bulkActionsDropdown">
+                        <li><h6 class="dropdown-header">Document Verification</h6></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="mark_verified">Mark All Documents Verified</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="mark_pending">Mark All Documents Pending</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="reject_documents">Reject Selected Documents</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="request_reupload">Request Document Re-upload (Email Students)</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Assignment &amp; Staff</h6></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="assign_user">Assign to User / Role</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="unassign_user">Unassign Staff / User</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Application Status &amp; Metadata</h6></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="status_submitted">Set Status: Submitted</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="status_draft">Set Status: Draft</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="assign_training_partner">Update Training Partner / ATC</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="assign_program">Update Program</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Communication</h6></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="send_custom_email">Send Custom Email to Selected Students</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="copy_emails">Copy Selected Emails</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="copy_mobiles">Copy Selected Mobile Numbers</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Downloads &amp; Exports</h6></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="download_compressed">Download Compressed Files (ZIP)</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="download_original">Download Documents (Original)</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="export_excel">Export Selected (Complete Excel)</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="export_csv">Export Selected (CSV)</a></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="export_verification_summary">Export Verification Summary Report (Excel)</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Archive &amp; Destructive Actions</h6></li>
+                        <li><a class="dropdown-item bulk-action" href="#" data-action="archive">Archive / Soft-Delete Selected</a></li>
+                        {% if can_delete_applications %}
+                        <li><a class="dropdown-item bulk-action text-danger" href="#" data-action="delete">Delete Selected Applications</a></li>
+                        {% endif %}
+                    </ul>
+                </div>
             </div>
         </div>
-    </div>
+    </form>
 </div>
 
 <!-- Bulk Action Result Message -->
 <div id="bulkMessage" class="d-none"></div>
 
-<!-- Result Count -->
+<div class="modal fade" id="bulkActionModal" tabindex="-1" aria-labelledby="bulkActionModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="bulkActionModalTitle">Confirm Bulk Action</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p id="bulkActionConfirmation" class="mb-3"></p>
+                <div class="bulk-action-field d-none" data-for="reject_documents">
+                    <label for="rejectionReason" class="form-label">Common rejection reason</label>
+                    <textarea id="rejectionReason" name="reason" form="bulkActionForm" class="form-control" rows="3" required></textarea>
+                </div>
+                <div class="bulk-action-field d-none" data-for="request_reupload">
+                    <label for="reuploadDocType" class="form-label">Document type</label>
+                    <select id="reuploadDocType" name="doc_type" form="bulkActionForm" class="form-select mb-2" required>
+                        <option value="all_pending">All Pending / Rejected</option>
+                        {% for key, label in document_types %}
+                        <option value="{{ key }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <label for="reuploadReason" class="form-label">Remarks</label>
+                    <textarea id="reuploadReason" name="reason" form="bulkActionForm" class="form-control" rows="3"></textarea>
+                </div>
+                <div class="bulk-action-field d-none" data-for="assign_user">
+                    <label for="assignedTo" class="form-label">Active staff member</label>
+                    <select id="assignedTo" name="assigned_to" form="bulkActionForm" class="form-select mb-2" required>
+                        <option value="">Select staff</option>
+                        {% for staff in staff_users %}
+                        <option value="{{ staff.id }}">{{ staff.display_label }}</option>
+                        {% endfor %}
+                    </select>
+                    <label for="assignmentNote" class="form-label">Optional note</label>
+                    <textarea id="assignmentNote" name="assignment_note" form="bulkActionForm" class="form-control" rows="2"></textarea>
+                </div>
+                <div class="bulk-action-field d-none" data-for="assign_training_partner">
+                    <label for="bulkTrainingPartner" class="form-label">Training Partner / ATC</label>
+                    <select id="bulkTrainingPartner" name="masterdata_id" form="bulkActionForm" class="form-select" required>
+                        <option value="">Select Training Partner / ATC</option>
+                        {% for partner in training_partners %}
+                        <option value="{{ partner.id }}">{{ partner.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="bulk-action-field d-none" data-for="assign_program">
+                    <label for="bulkProgram" class="form-label">Program</label>
+                    <select id="bulkProgram" name="masterdata_id" form="bulkActionForm" class="form-select" required>
+                        <option value="">Select Program</option>
+                        {% for program in programs %}
+                        <option value="{{ program.id }}">{{ program.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="bulk-action-field d-none" data-for="send_custom_email">
+                    <label for="emailSubject" class="form-label">Subject</label>
+                    <input id="emailSubject" type="text" name="subject" form="bulkActionForm" maxlength="200" class="form-control mb-2" required>
+                    <label for="emailMessage" class="form-label">Message</label>
+                    <textarea id="emailMessage" name="message" form="bulkActionForm" class="form-control" rows="5" required></textarea>
+                    <div class="form-text">Placeholders: <code>{% templatetag openvariable %} student_name {% templatetag closevariable %}</code> and <code>{% templatetag openvariable %} app_no {% templatetag closevariable %}</code></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" form="bulkActionForm" id="confirmBulkAction" class="btn btn-primary">Confirm &amp; Continue</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Result Count & Columns Toggle -->
 <div class="d-flex justify-content-between align-items-center mb-2">
     <span class="text-muted small">
         <i class="bi bi-info-circle me-1"></i>
         {% if total_count == 1 %}Showing 1 application{% else %}Showing {{ total_count }} applications{% endif %}
     </span>
+    <div class="columns-dropdown-wrapper" id="columnsDropdownWrapper">
+        <button type="button" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1" id="columnsToggleBtn" aria-expanded="false" aria-controls="columnsDropdownMenu">
+            <i class="bi bi-layout-three-columns"></i>
+            <span class="fw-semibold">COLUMNS</span>
+        </button>
+        <div class="columns-dropdown-menu p-2" id="columnsDropdownMenu" role="menu">
+            <div class="mb-2">
+                <input type="text" class="form-control form-control-sm" id="columnSearchInput" placeholder="Find column..." autocomplete="off">
+            </div>
+            <div class="columns-toggle-list" id="columnsToggleList"></div>
+            <div class="d-flex justify-content-between align-items-center border-top pt-2 mt-2 px-1 small">
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold text-secondary" id="hideAllColsBtn">HIDE ALL</button>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold text-muted" id="resetColsBtn">Reset</button>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold text-primary" id="showAllColsBtn">SHOW ALL</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Data Table -->
@@ -312,54 +616,130 @@
         <thead class="table-dark">
             <tr>
                 <th scope="col" class="sel-col">
-                    <input class="form-check-input" type="checkbox" id="selectAllCheckbox" title="Select all applications on this page">
+                    <input class="form-check-input" type="checkbox" id="selectAllCheckbox" title="Select All / Deselect All applications on this page" aria-label="Select All / Deselect All">
                 </th>
-                <th scope="col" class="text-nowrap">App No</th>
-                <th scope="col">Full Name</th>
-                <th scope="col" class="text-nowrap">Mobile</th>
-                <th scope="col" class="text-nowrap">Email</th>
-                <th scope="col" class="text-nowrap">Aadhaar</th>
-                <th scope="col">Program</th>
-                <th scope="col">Institution</th>
-                <th scope="col">Submission Date</th>
-                <th scope="col">App Status</th>
-                <th scope="col">Actions</th>
+                <th scope="col" class="text-nowrap" data-col="app_no">App No</th>
+                <th scope="col" data-col="full_name">Full Name</th>
+                <th scope="col" class="text-nowrap" data-col="mobile">Mobile</th>
+                <th scope="col" class="text-nowrap" data-col="email">Email</th>
+                <th scope="col" class="text-nowrap" data-col="aadhaar">Aadhaar</th>
+                <th scope="col" data-col="program">Program</th>
+                <th scope="col" data-col="institution">Institution</th>
+                <th scope="col" data-col="submission_date">Submission Date</th>
+                <th scope="col" data-col="app_status">App Status</th>
+                <th scope="col" class="text-nowrap" data-col="verification_status">Verification Status</th>
+                <th scope="col" class="text-nowrap" data-col="assigned_to" data-default-visible="false">Assigned To</th>
+                <th scope="col" class="text-nowrap" data-col="father_name" data-default-visible="false">Father's Name</th>
+                <th scope="col" class="text-nowrap" data-col="mother_name" data-default-visible="false">Mother's Name</th>
+                <th scope="col" class="text-nowrap" data-col="dob" data-default-visible="false">Date of Birth</th>
+                <th scope="col" data-col="age" data-default-visible="false">Age</th>
+                <th scope="col" data-col="gender" data-default-visible="false">Gender</th>
+                <th scope="col" class="text-nowrap" data-col="marital_status" data-default-visible="false">Marital Status</th>
+                <th scope="col" class="text-nowrap" data-col="category" data-default-visible="false">Category / Caste</th>
+                <th scope="col" data-col="religion" data-default-visible="false">Religion</th>
+                <th scope="col" data-col="nationality" data-default-visible="false">Nationality</th>
+                <th scope="col" class="text-nowrap" data-col="ex_service" data-default-visible="false">Ex-Service Man</th>
+                <th scope="col" class="text-nowrap" data-col="pwd" data-default-visible="false">Physically Handicapped (PwD)</th>
+                <th scope="col" class="text-nowrap" data-col="annual_income" data-default-visible="false">Annual Income</th>
+                <th scope="col" data-col="occupation" data-default-visible="false">Occupation</th>
+                <th scope="col" class="text-nowrap" data-col="alternate_phone" data-default-visible="false">Alternate Phone</th>
+                <th scope="col" data-col="address" data-default-visible="false">Complete Address</th>
+                <th scope="col" data-col="state" data-default-visible="false">State</th>
+                <th scope="col" data-col="district" data-default-visible="false">District</th>
+                <th scope="col" data-col="pincode" data-default-visible="false">Pincode</th>
+                <th scope="col" class="text-nowrap" data-col="applying_qualification" data-default-visible="false">Applying Qualification</th>
+                <th scope="col" class="text-nowrap" data-col="education_level" data-default-visible="false">Education Level</th>
+                <th scope="col" class="text-nowrap" data-col="stream" data-default-visible="false">Stream / Branch</th>
+                <th scope="col" class="text-nowrap" data-col="year_of_study" data-default-visible="false">Year of Study</th>
+                <th scope="col" class="text-nowrap" data-col="mode_of_qualification" data-default-visible="false">Mode of Qualification</th>
+                <th scope="col" class="text-nowrap" data-col="completion_status" data-default-visible="false">Completion Status</th>
+                <th scope="col" class="text-nowrap" data-col="percentage" data-default-visible="false">Percentage (%)</th>
+                <th scope="col" class="text-nowrap" data-col="year_of_passing" data-default-visible="false">Year of Passing</th>
+                <th scope="col" class="text-nowrap" data-col="training_partner" data-default-visible="false">Training Partner / ATC</th>
+                <th scope="col" class="text-nowrap" data-col="batch_code" data-default-visible="false">Batch Code</th>
+                <th scope="col" class="text-nowrap" data-col="hall_ticket_no" data-default-visible="false">Hall Ticket Number</th>
+                <th scope="col" class="text-nowrap" data-col="abc_id" data-default-visible="false">ABC ID (APAAR ID)</th>
+                <th scope="col" class="text-nowrap" data-col="nielit_reg_no" data-default-visible="false">NIELIT Registration Number</th>
+                <th scope="col" class="text-nowrap" data-col="verified_docs_count" data-default-visible="false">Verified Docs Count</th>
+                <th scope="col" class="text-nowrap" data-col="pending_docs_count" data-default-visible="false">Pending Docs Count</th>
+                <th scope="col" class="text-nowrap" data-col="rejected_docs_count" data-default-visible="false">Rejected Docs Count</th>
+                <th scope="col" class="text-nowrap" data-col="total_docs_count" data-default-visible="false">Total Docs Count</th>
+                <th scope="col" data-col="actions">Actions</th>
             </tr>
         </thead>
         <tbody>
             {% for app in page_obj %}
             <tr data-id="{{ app.id }}">
                 <td class="sel-col">
-                    <input class="form-check-input application-checkbox" type="checkbox" value="{{ app.id }}">
+                    <input class="form-check-input application-checkbox" type="checkbox" name="selected_ids" form="bulkActionForm" value="{{ app.id }}" aria-label="Select {{ app.application_number|default:app.full_name }}">
                 </td>
-                <td class="text-nowrap"><strong>{{ app.application_number|default:"—" }}</strong></td>
-                <td>
+                <td class="text-nowrap" data-col="app_no">
+                    <a href="{% url 'verify_details_student' app.id %}" class="text-decoration-none fw-bold">{{ app.application_number|default:"—" }}</a>
+                </td>
+                <td data-col="full_name">
                     <a href="{% url 'verify_details_student' app.id %}" class="text-primary text-decoration-none fw-medium" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">
                         {{ app.full_name|default:"—" }}
                     </a>
                 </td>
-                <td class="text-nowrap">{{ app.mobile_number|default:"—" }}</td>
-                <td class="text-nowrap">{{ app.email|default:"—" }}</td>
-                <td class="text-nowrap">
+                <td class="text-nowrap" data-col="mobile">{{ app.mobile_number|default:"—" }}</td>
+                <td class="text-nowrap" data-col="email">{{ app.email|default:"—" }}</td>
+                <td class="text-nowrap" data-col="aadhaar">
                     {{ app.aadhaar_number|default:"—" }}
                 </td>
-                <td>{{ app.program_opting.name|default:"—" }}</td>
-                <td>{{ app.institution|default:"—" }}</td>
-                <td>
+                <td data-col="program">{{ app.program_opting.name|default:"—" }}</td>
+                <td data-col="institution">{{ app.institution|default:"—" }}</td>
+                <td data-col="submission_date">
                     {% if app.is_draft %}
                         {% if app.submission_date %}<span class="text-muted small">Drafted: {{ app.submission_date|date:"M d, Y" }}</span>{% else %}—{% endif %}
                     {% else %}
                         {% if app.submitted_at %}{{ app.submitted_at|date:"M d, Y" }}{% elif app.submission_date %}{{ app.submission_date|date:"M d, Y" }}{% else %}—{% endif %}
                     {% endif %}
                 </td>
-                <td>
+                <td data-col="app_status">
                     {% if app.is_draft %}
                         <span class="badge bg-info text-dark">Draft</span>
                     {% else %}
                         <span class="badge bg-success">Submitted</span>
                     {% endif %}
                 </td>
-                <td>
+                <td data-col="verification_status"><span class="badge {{ app.verification_status_class }}">{{ app.verification_status_label }}</span></td>
+                <td class="text-nowrap" data-col="assigned_to">{% if app.assigned_to %}{{ app.assigned_to.get_full_name|default:app.assigned_to.username }}{% else %}—{% endif %}</td>
+                <td class="text-nowrap" data-col="father_name">{{ app.father_name|default:"—" }}</td>
+                <td class="text-nowrap" data-col="mother_name">{{ app.mother_name|default:"—" }}</td>
+                <td class="text-nowrap" data-col="dob">{{ app.dob|date:"d M Y"|default:"—" }}</td>
+                <td data-col="age">{{ app.age|default:"—" }}</td>
+                <td data-col="gender">{{ app.gender|default:"—" }}</td>
+                <td data-col="marital_status">{{ app.marital_status|default:"—" }}</td>
+                <td class="text-nowrap" data-col="category">{{ app.community.name|default:"—" }}</td>
+                <td data-col="religion">{{ app.religion|default:"—" }}</td>
+                <td data-col="nationality">{{ app.nationality|default:"—" }}</td>
+                <td data-col="ex_service">{{ app.ex_service_man|yesno:"Yes,No,—" }}</td>
+                <td data-col="pwd">{{ app.physically_handicapped|yesno:"Yes,No,—" }}</td>
+                <td class="text-nowrap" data-col="annual_income">{{ app.annual_income|default:"—" }}</td>
+                <td data-col="occupation">{{ app.occupation.name|default:"—" }}</td>
+                <td class="text-nowrap" data-col="alternate_phone">{{ app.alternate_phone|default:"—" }}</td>
+                <td data-col="address">{{ app.complete_address|default:"—" }}</td>
+                <td data-col="state">{{ app.state.name|default:"—" }}</td>
+                <td data-col="district">{{ app.district.name|default:"—" }}</td>
+                <td data-col="pincode">{{ app.pincode|default:"—" }}</td>
+                <td data-col="applying_qualification">{{ app.qualification.name|default:"—" }}</td>
+                <td data-col="education_level">{{ app.education_level|default:"—" }}</td>
+                <td data-col="stream">{{ app.education_branch|default:"—" }}</td>
+                <td data-col="year_of_study">{{ app.year_of_study|default:"—" }}</td>
+                <td data-col="mode_of_qualification">{{ app.mode_of_qualification|default:"—" }}</td>
+                <td data-col="completion_status">{{ app.completion_status|default:"—" }}</td>
+                <td data-col="percentage">{{ app.percentage|default:"—" }}</td>
+                <td data-col="year_of_passing">{{ app.year_of_passing|default:"—" }}</td>
+                <td data-col="training_partner">{{ app.training_partner.name|default:"—" }}</td>
+                <td class="text-nowrap" data-col="batch_code">{{ app.batch_code|default:"—" }}</td>
+                <td class="text-nowrap" data-col="hall_ticket_no">{{ app.hall_ticket_number|default:"—" }}</td>
+                <td class="text-nowrap" data-col="abc_id">{{ app.abc_id|default:"—" }}</td>
+                <td class="text-nowrap" data-col="nielit_reg_no">{{ app.nielit_registration_number|default:"—" }}</td>
+                <td data-col="verified_docs_count">{{ app.verified_doc_count|default:0 }}</td>
+                <td data-col="pending_docs_count">{{ app.pending_doc_count|default:0 }}</td>
+                <td data-col="rejected_docs_count">{{ app.rejected_doc_count|default:0 }}</td>
+                <td data-col="total_docs_count">{{ app.uploaded_doc_count|default:0 }}</td>
+                <td data-col="actions">
                     <div class="dropdown">
                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="actionsMenu{{ app.id }}" data-bs-toggle="dropdown" aria-expanded="false">
                             Actions
@@ -378,7 +758,7 @@
             </tr>
             {% empty %}
             <tr>
-                <td colspan="11" class="text-center py-5 text-muted">
+                <td colspan="12" class="text-center py-5 text-muted">
                     <i class="bi bi-inbox fs-1 d-block mb-3"></i>
                     {% if current_status == 'submitted' %}
                     <h5 class="fw-bold text-dark">No submitted applications found.</h5>
@@ -432,14 +812,55 @@
 {% endblock %}
 
 {% block extra_js %}
+<!-- Tom Select JS (lightweight searchable select) -->
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js" crossorigin="anonymous"></script>
+
 <script>
 (function () {
     'use strict';
 
-    var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]');
-    csrfToken = csrfToken ? csrfToken.value : '';
+    // ---- Tom Select instances storage ----
+    var tomSelectInstances = {};
 
-    // ---- State → District linkage ----
+    // ---- Initialize Tom Select on long dropdowns ----
+    function initTomSelect(selectId, options) {
+        var selectEl = document.getElementById(selectId);
+        if (!selectEl || selectEl.tomselect) return null;
+
+        var defaultOptions = {
+            plugins: ['clear_button', 'remove_button'],
+            create: false,
+            allowEmptyOption: true,
+            placeholder: selectEl.querySelector('option[value=""]')?.textContent || 'Select...',
+            onInitialize: function() {
+                // Mark as initialized
+                selectEl.classList.add('tom-selected');
+            }
+        };
+        var config = Object.assign({}, defaultOptions, options || {});
+        return new TomSelect(selectEl, config);
+    }
+
+    // Initialize all searchable dropdowns
+    var searchableSelectIds = [
+        'state',
+        'district',
+        'program',
+        'applying_qualification',
+        'training_partner',
+        'institution',
+        'education_level',
+        'stream',
+        'occupation',
+        'year_of_passing',
+        'batch_code'
+    ];
+
+    searchableSelectIds.forEach(function(id) {
+        tomSelectInstances[id] = initTomSelect(id);
+    });
+
+    // ---- State → District cascade with Tom Select ----
     var stateSelect = document.getElementById('state');
     var districtSelect = document.getElementById('district');
 
@@ -453,31 +874,147 @@
                 opt.style.display = opt.getAttribute('data-state') === selectedState ? '' : 'none';
             }
         });
+
+        // Refresh Tom Select instance for district
+        if (tomSelectInstances.district) {
+            tomSelectInstances.district.refreshOptions(false);
+            tomSelectInstances.district.clear();
+        }
     }
 
     if (stateSelect && districtSelect) {
-        stateSelect.addEventListener('change', function () {
-            districtSelect.value = '';
-            filterDistricts();
-        });
+        // Use Tom Select's onChange event
+        if (tomSelectInstances.state) {
+            tomSelectInstances.state.on('change', function () {
+                filterDistricts();
+            });
+        } else {
+            stateSelect.addEventListener('change', function () {
+                filterDistricts();
+            });
+        }
         filterDistricts();
+    }
+
+    // ---- Education Level → Stream cascade with Tom Select ----
+    var educationLevelSelect = document.getElementById('education_level');
+    var streamSelect = document.getElementById('stream');
+    var streamToLevelMap = {};
+    if (streamSelect && streamSelect.dataset.streamToLevel) {
+        try {
+            streamToLevelMap = JSON.parse(streamSelect.dataset.streamToLevel);
+        } catch (e) {
+            console.warn('Failed to parse stream_to_level map:', e);
+        }
+    }
+
+    function filterStreams() {
+        var selectedLevel = educationLevelSelect.value;
+        var options = streamSelect.querySelectorAll('option');
+        var hasOptions = false;
+
+        options.forEach(function (opt) {
+            if (!opt.value) {
+                opt.style.display = '';
+                return;
+            }
+            // Use the JSON mapping to determine the education level for this stream
+            var optLevel = streamToLevelMap[opt.value] || opt.getAttribute('data-education-level') || '';
+            if (!selectedLevel || !optLevel || optLevel === selectedLevel) {
+                opt.style.display = '';
+                hasOptions = true;
+            } else {
+                opt.style.display = 'none';
+            }
+        });
+
+        // Refresh Tom Select instance for stream
+        if (tomSelectInstances.stream) {
+            tomSelectInstances.stream.refreshOptions(false);
+            if (!hasOptions) {
+                tomSelectInstances.stream.clear();
+            }
+        }
+    }
+
+    if (educationLevelSelect && streamSelect) {
+        if (tomSelectInstances.education_level) {
+            tomSelectInstances.education_level.on('change', function () {
+                filterStreams();
+            });
+        } else {
+            educationLevelSelect.addEventListener('change', function () {
+                filterStreams();
+            });
+        }
+        filterStreams();
     }
 
     // ---- Custom date range toggle ----
     var dateRangeSelect = document.getElementById('date_range');
     var customDateRange = document.getElementById('customDateRange');
+    var dateFromInput = document.getElementById('date_from');
+    var dateToInput = document.getElementById('date_to');
+    var dateRangeWarning = document.getElementById('dateRangeWarning');
+
     function toggleCustomDateRange() {
-        if (!customDateRange || !dateRangeSelect) return;
-        if (dateRangeSelect.value === 'custom') {
-            customDateRange.classList.remove('d-none');
+        if (!customDateRange) return;
+        customDateRange.classList.remove('d-none');
+    }
+
+    function validateDateRange() {
+        if (!dateFromInput || !dateToInput || !dateRangeWarning) return true;
+        var fromVal = dateFromInput.value;
+        var toVal = dateToInput.value;
+        if (fromVal && toVal && fromVal > toVal) {
+            dateRangeWarning.classList.remove('d-none');
+            return false;
         } else {
-            customDateRange.classList.add('d-none');
+            dateRangeWarning.classList.add('d-none');
+            return true;
         }
     }
+
+    function updateDateRangeFromInputs() {
+        if (!dateRangeSelect || !dateFromInput || !dateToInput) return;
+        // If either date input has a value, auto-select "Custom Range"
+        if (dateFromInput.value || dateToInput.value) {
+            if (dateRangeSelect.value !== 'custom') {
+                dateRangeSelect.value = 'custom';
+            }
+            toggleCustomDateRange();
+        }
+        validateDateRange();
+    }
+
+    function clearCustomDates() {
+        if (dateFromInput) dateFromInput.value = '';
+        if (dateToInput) dateToInput.value = '';
+        validateDateRange();
+    }
+
     if (dateRangeSelect) {
-        dateRangeSelect.addEventListener('change', toggleCustomDateRange);
+        dateRangeSelect.addEventListener('change', function () {
+            toggleCustomDateRange();
+            // When a preset is selected (not "custom"), clear the custom date inputs
+            if (this.value && this.value !== 'custom') {
+                clearCustomDates();
+            }
+            validateDateRange();
+        });
         toggleCustomDateRange();
     }
+
+    // Listen for changes on custom date inputs
+    if (dateFromInput) {
+        dateFromInput.addEventListener('change', updateDateRangeFromInputs);
+    }
+    if (dateToInput) {
+        dateToInput.addEventListener('change', updateDateRangeFromInputs);
+    }
+
+    // Initial validation on page load
+    validateDateRange();
 
     function getSelectedIds() {
         var ids = [];
@@ -512,7 +1049,7 @@
 
         // Counter & toolbar
         if (counter) {
-            counter.textContent = count + ' application' + (count === 1 ? '' : 's') + ' selected';
+            counter.textContent = count + ' student' + (count === 1 ? '' : 's') + ' selected';
         }
         if (toolbar) toolbar.classList.toggle('d-none', count === 0);
         if (bulkBtn) bulkBtn.disabled = count === 0;
@@ -528,24 +1065,17 @@
             warning: 'alert alert-warning alert-dismissible fade show'
         };
         msg.className = classes[type] || classes.success;
-        msg.innerHTML = '<i class="bi bi-' + (type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-triangle' : 'exclamation-circle') + ' me-2"></i>'
-            + text
-            + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>';
+        msg.replaceChildren();
+        var icon = document.createElement('i');
+        icon.className = 'bi bi-' + (type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-triangle' : 'exclamation-circle') + ' me-2';
+        msg.appendChild(icon);
+        msg.appendChild(document.createTextNode(text));
+        var close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'btn-close';
+        close.setAttribute('data-bs-dismiss', 'alert');
+        msg.appendChild(close);
         msg.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-
-    function postForm(url, ids) {
-        var body = new URLSearchParams();
-        ids.forEach(function (id) { body.append('selected_ids[]', id); });
-        return fetch(url, {
-            method: 'POST',
-            headers: {
-                'X-CSRFToken': csrfToken,
-                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
-            },
-            body: body.toString(),
-            credentials: 'same-origin'
-        });
     }
 
     // Individual + Select All
@@ -569,89 +1099,361 @@
         updateUI();
     });
 
-    // Bulk actions
+    var actionForm = document.getElementById('bulkActionForm');
+    var actionModalElement = document.getElementById('bulkActionModal');
+    var actionModal = actionModalElement ? new bootstrap.Modal(actionModalElement) : null;
+    var actionNames = {
+        mark_verified: 'Mark all uploaded documents Verified',
+        mark_pending: 'Mark all uploaded documents Pending',
+        reject_documents: 'Reject selected documents',
+        request_reupload: 'Request document re-upload and email students',
+        assign_user: 'Assign applications to a staff member',
+        unassign_user: 'Remove current staff assignments',
+        status_submitted: 'Set application status to Submitted',
+        status_draft: 'Set application status to Draft',
+        assign_training_partner: 'Update the Training Partner / ATC',
+        assign_program: 'Update the opted program',
+        send_custom_email: 'Send a custom email to selected students',
+        copy_emails: 'Copy selected email addresses',
+        copy_mobiles: 'Copy selected mobile numbers',
+        download_compressed: 'Download compressed uploaded documents',
+        download_original: 'Download original uploaded documents',
+        export_excel: 'Export selected student details to Excel',
+        export_csv: 'Export selected student details to CSV',
+        export_verification_summary: 'Export the verification summary report',
+        archive: 'Archive selected applications',
+        delete: 'Permanently delete selected applications'
+    };
+
+    function setActionFields(action) {
+        document.querySelectorAll('.bulk-action-field').forEach(function (field) {
+            var active = field.getAttribute('data-for') === action;
+            field.classList.toggle('d-none', !active);
+            field.querySelectorAll('input, select, textarea').forEach(function (control) {
+                control.disabled = !active;
+            });
+        });
+    }
+
+    function selectedCellValues(cellIndex) {
+        var values = [];
+        document.querySelectorAll('.application-checkbox:checked').forEach(function (checkbox) {
+            var cell = checkbox.closest('tr').cells[cellIndex];
+            var value = cell ? cell.textContent.trim() : '';
+            if (value && value !== '—' && values.indexOf(value) === -1) values.push(value);
+        });
+        return values;
+    }
+
+    function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text);
+        }
+        var textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        var copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        return copied ? Promise.resolve() : Promise.reject(new Error('Clipboard access is unavailable.'));
+    }
+
+    function downloadResponse(response, action) {
+        if (response.redirected) {
+            window.location.href = response.url;
+            return Promise.resolve();
+        }
+        if (!response.ok) {
+            return response.text().then(function () {
+                throw new Error('The selected export or download could not be created.');
+            });
+        }
+        var contentType = response.headers.get('Content-Type') || '';
+        if (contentType.indexOf('text/html') !== -1) {
+            throw new Error('The server returned an unexpected response. Reload the page and try again.');
+        }
+        var disposition = response.headers.get('Content-Disposition') || '';
+        var filenameMatch = /filename="?([^"]+)"?/.exec(disposition);
+        var fallback = action.indexOf('export') === 0 ? 'selected_applications.xlsx' : 'selected_documents.zip';
+        return response.blob().then(function (blob) {
+            var url = URL.createObjectURL(blob);
+            var anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = filenameMatch ? filenameMatch[1] : fallback;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            showMessage('success', 'The selected files are ready for download.');
+        });
+    }
+
+    function openActionModal(action) {
+        var ids = getSelectedIds();
+        if (!ids.length) {
+            showMessage('error', 'Please select at least one application.');
+            return;
+        }
+        document.getElementById('bulkActionName').value = action;
+        document.getElementById('bulkConfirmed').value = '';
+        document.getElementById('bulkConfirmCount').value = ids.length;
+        document.getElementById('bulkActionModalTitle').textContent = actionNames[action] || 'Confirm Bulk Action';
+        var warning = 'Continue with "' + (actionNames[action] || 'this action') + '" for ' + ids.length + ' selected application' + (ids.length === 1 ? '' : 's') + '?';
+        if (action === 'delete') {
+            warning = 'Permanently delete exactly ' + ids.length + ' selected application' + (ids.length === 1 ? '' : 's') + '? This cannot be undone and will also delete related uploaded documents.';
+        } else if (action === 'archive') {
+            warning = 'Archive ' + ids.length + ' selected application' + (ids.length === 1 ? '' : 's') + '? The records will be hidden from this list but remain in the database.';
+        }
+        document.getElementById('bulkActionConfirmation').textContent = warning;
+        var confirmButton = document.getElementById('confirmBulkAction');
+        confirmButton.classList.toggle('btn-danger', action === 'delete');
+        confirmButton.classList.toggle('btn-primary', action !== 'delete');
+        confirmButton.textContent = action === 'delete' ? 'Permanently Delete' : 'Confirm & Continue';
+        setActionFields(action);
+        if (actionModal) actionModal.show();
+    }
+
+    // Bulk actions open a confirmation modal; the form posts only the checked rows.
     document.querySelectorAll('.bulk-action').forEach(function (link) {
         link.addEventListener('click', function (e) {
             e.preventDefault();
-            var ids = getSelectedIds();
-            var action = link.getAttribute('data-action');
-            var format = link.getAttribute('data-format') || 'csv';
-
-            if (ids.length === 0) {
-                showMessage('error', 'Please select at least one application.');
-                return;
-            }
-
-            if (action === 'export') {
-                postForm('{% url "bulk_export" %}', ids).then(function (resp) {
-                    if (!resp.ok) {
-                        return resp.text().then(function (t) { showMessage('error', 'Export failed: ' + (t || 'server error')); });
-                    }
-                    var disposition = resp.headers.get('Content-Disposition') || '';
-                    var match = /filename="?([^"]+)"?/.exec(disposition);
-                    var filename = match ? match[1] : (format === 'excel' ? 'selected_applications.xlsx' : 'selected_applications.csv');
-                    return resp.blob().then(function (blob) {
-                        var url = URL.createObjectURL(blob);
-                        var a = document.createElement('a');
-                        a.href = url;
-                        a.download = filename;
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-                        URL.revokeObjectURL(url);
-                        showMessage('success', ids.length + ' application' + (ids.length === 1 ? '' : 's') + ' exported successfully.');
-                    });
-                });
-            }
-
-            if (action === 'download-docs') {
-                postForm('{% url "bulk_download_documents" %}', ids).then(function (resp) {
-                    if (!resp.ok) {
-                        return resp.text().then(function (t) { showMessage('error', 'Download failed: ' + (t || 'server error')); });
-                    }
-                    var disposition = resp.headers.get('Content-Disposition') || '';
-                    var match = /filename="?([^"]+)"?/.exec(disposition);
-                    var filename = match ? match[1] : 'selected_applications_documents.zip';
-                    return resp.blob().then(function (blob) {
-                        var url = URL.createObjectURL(blob);
-                        var a = document.createElement('a');
-                        a.href = url;
-                        a.download = filename;
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-                        URL.revokeObjectURL(url);
-                        showMessage('success', 'Documents for ' + ids.length + ' application' + (ids.length === 1 ? '' : 's') + ' downloaded successfully.');
-                    });
-                });
-            }
-
-            if (action === 'mark-correction') {
-                postForm('{% url "bulk_correction" %}', ids).then(function (resp) {
-                    return resp.json().then(function (data) { return { ok: resp.ok, data: data }; });
-                }).then(function (result) {
-                    if (!result.ok) {
-                        showMessage('error', result.data.error || 'Operation failed.');
-                        return;
-                    }
-                    var processed = result.data.processed;
-                    var skipped = result.data.skipped || 0;
-                    var msg = processed + ' application' + (processed === 1 ? '' : 's') + ' marked for correction.';
-                    if (skipped > 0) {
-                        msg += ' ' + skipped + ' draft' + (skipped === 1 ? '' : 's') + ' skipped.';
-                    }
-                    showMessage('success', msg);
-                    document.querySelectorAll('.application-checkbox').forEach(function (cb) { cb.checked = false; });
-                    if (selectAll) { selectAll.checked = false; selectAll.indeterminate = false; }
-                    updateUI();
-                    setTimeout(function () { location.reload(); }, 900);
-                });
-            }
+            openActionModal(link.getAttribute('data-action'));
         });
     });
 
-    // Ensure selection is preserved logically when filters change: checkboxes
-    // only ever reflect currently displayed rows (current-page selection only).
+    actionForm.addEventListener('submit', function (event) {
+        var action = document.getElementById('bulkActionName').value;
+        var selected = getSelectedIds();
+        document.getElementById('bulkConfirmed').value = 'yes';
+        document.getElementById('bulkConfirmCount').value = selected.length;
+        if (action !== 'copy_emails' && action !== 'copy_mobiles'
+                && action !== 'download_compressed' && action !== 'download_original'
+                && action !== 'export_excel' && action !== 'export_csv'
+                && action !== 'export_verification_summary') return;
+
+        event.preventDefault();
+        var formData = new FormData(actionForm);
+        if (action === 'copy_emails' || action === 'copy_mobiles') {
+            var cellIndex = action === 'copy_emails' ? 4 : 3;
+            var copiedValues = selectedCellValues(cellIndex);
+            if (!copiedValues.length) {
+                showMessage('warning', 'No email addresses or mobile numbers are available in the selected rows.');
+                return;
+            }
+            fetch(actionForm.action, { method: 'POST', body: formData, credentials: 'same-origin' })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('Could not record the copy action.');
+                    return response.json().then(function (result) {
+                        if (!result.ok) throw new Error('Could not record the copy action.');
+                        return copyText(copiedValues.join(', '));
+                    });
+                })
+                .then(function () {
+                    showMessage('success', 'Copied ' + copiedValues.length + ' selected value(s) to the clipboard.');
+                    if (actionModal) actionModal.hide();
+                    window.setTimeout(function () {
+                        window.location.href = actionForm.querySelector('[name=next]').value;
+                    }, 500);
+                })
+                .catch(function (error) { showMessage('error', error.message); });
+            return;
+        }
+        fetch(actionForm.action, { method: 'POST', body: formData, credentials: 'same-origin' })
+            .then(function (response) { return downloadResponse(response, action); })
+            .catch(function (error) { showMessage('error', error.message || 'The selected action failed.'); });
+    });
+
+    // ---- Column Visibility Toggle (COLUMNS) ----
+    (function initColumnVisibility() {
+        var STORAGE_KEY = 'csc_applications_visible_columns';
+        var toggleBtn = document.getElementById('columnsToggleBtn');
+        var dropdownMenu = document.getElementById('columnsDropdownMenu');
+        var dropdownWrapper = document.getElementById('columnsDropdownWrapper');
+        var searchInput = document.getElementById('columnSearchInput');
+        var toggleList = document.getElementById('columnsToggleList');
+        var hideAllBtn = document.getElementById('hideAllColsBtn');
+        var showAllBtn = document.getElementById('showAllColsBtn');
+        var resetBtn = document.getElementById('resetColsBtn');
+        if (!toggleBtn || !dropdownMenu || !toggleList) return;
+
+        var columns = [
+            { key: 'app_no', label: 'App No', defaultVisible: true },
+            { key: 'full_name', label: 'Full Name', defaultVisible: true },
+            { key: 'mobile', label: 'Mobile', defaultVisible: true },
+            { key: 'email', label: 'Email', defaultVisible: true },
+            { key: 'aadhaar', label: 'Aadhaar', defaultVisible: true },
+            { key: 'program', label: 'Program', defaultVisible: true },
+            { key: 'institution', label: 'Institution', defaultVisible: true },
+            { key: 'submission_date', label: 'Submission Date', defaultVisible: true },
+            { key: 'app_status', label: 'App Status', defaultVisible: true },
+            { key: 'verification_status', label: 'Verification Status', defaultVisible: true },
+            { key: 'actions', label: 'Actions', defaultVisible: true },
+            { key: 'assigned_to', label: 'Assigned To', defaultVisible: false },
+            { key: 'father_name', label: "Father's Name", defaultVisible: false },
+            { key: 'mother_name', label: "Mother's Name", defaultVisible: false },
+            { key: 'dob', label: 'Date of Birth', defaultVisible: false },
+            { key: 'age', label: 'Age', defaultVisible: false },
+            { key: 'gender', label: 'Gender', defaultVisible: false },
+            { key: 'marital_status', label: 'Marital Status', defaultVisible: false },
+            { key: 'category', label: 'Category / Caste', defaultVisible: false },
+            { key: 'religion', label: 'Religion', defaultVisible: false },
+            { key: 'nationality', label: 'Nationality', defaultVisible: false },
+            { key: 'ex_service', label: 'Ex-Service Man', defaultVisible: false },
+            { key: 'pwd', label: 'Physically Handicapped (PwD)', defaultVisible: false },
+            { key: 'annual_income', label: 'Annual Income', defaultVisible: false },
+            { key: 'occupation', label: 'Occupation', defaultVisible: false },
+            { key: 'alternate_phone', label: 'Alternate Phone', defaultVisible: false },
+            { key: 'address', label: 'Complete Address', defaultVisible: false },
+            { key: 'state', label: 'State', defaultVisible: false },
+            { key: 'district', label: 'District', defaultVisible: false },
+            { key: 'pincode', label: 'Pincode', defaultVisible: false },
+            { key: 'applying_qualification', label: 'Applying Qualification', defaultVisible: false },
+            { key: 'education_level', label: 'Education Level', defaultVisible: false },
+            { key: 'stream', label: 'Stream / Branch', defaultVisible: false },
+            { key: 'year_of_study', label: 'Year of Study', defaultVisible: false },
+            { key: 'mode_of_qualification', label: 'Mode of Qualification', defaultVisible: false },
+            { key: 'completion_status', label: 'Completion Status', defaultVisible: false },
+            { key: 'percentage', label: 'Percentage (%)', defaultVisible: false },
+            { key: 'year_of_passing', label: 'Year of Passing', defaultVisible: false },
+            { key: 'training_partner', label: 'Training Partner / ATC', defaultVisible: false },
+            { key: 'batch_code', label: 'Batch Code', defaultVisible: false },
+            { key: 'hall_ticket_no', label: 'Hall Ticket Number', defaultVisible: false },
+            { key: 'abc_id', label: 'ABC ID (APAAR ID)', defaultVisible: false },
+            { key: 'nielit_reg_no', label: 'NIELIT Registration Number', defaultVisible: false },
+            { key: 'verified_docs_count', label: 'Verified Docs Count', defaultVisible: false },
+            { key: 'pending_docs_count', label: 'Pending Docs Count', defaultVisible: false },
+            { key: 'rejected_docs_count', label: 'Rejected Docs Count', defaultVisible: false },
+            { key: 'total_docs_count', label: 'Total Docs Count', defaultVisible: false }
+        ];
+
+        function getDefaultState() {
+            var state = {};
+            columns.forEach(function (c) { state[c.key] = !!c.defaultVisible; });
+            return state;
+        }
+
+        function getAllVisibleState() {
+            var state = {};
+            columns.forEach(function (c) { state[c.key] = true; });
+            return state;
+        }
+
+        function loadState() {
+            try {
+                var raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return getDefaultState();
+                var parsed = JSON.parse(raw);
+                var state = getDefaultState();
+                columns.forEach(function (c) {
+                    if (typeof parsed[c.key] === 'boolean') {
+                        state[c.key] = parsed[c.key];
+                    }
+                });
+                return state;
+            } catch (e) {
+                return getDefaultState();
+            }
+        }
+
+        function saveState(state) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {}
+        }
+
+        function applyColumnVisibility(state) {
+            columns.forEach(function (c) {
+                var visible = state[c.key] !== false;
+                var cells = document.querySelectorAll('[data-col="' + c.key + '"]');
+                cells.forEach(function (el) {
+                    el.style.display = visible ? '' : 'none';
+                });
+                var input = toggleList.querySelector('input[data-col-key="' + c.key + '"]');
+                if (input) input.checked = visible;
+            });
+        }
+
+        var currentState = loadState();
+
+        // Render toggle switches
+        columns.forEach(function (c) {
+            var label = document.createElement('label');
+            label.className = 'columns-toggle-item mb-0';
+            label.setAttribute('data-col-label', c.label.toLowerCase());
+            label.innerHTML =
+                '<span class="mui-switch">' +
+                    '<input type="checkbox" role="switch" data-col-key="' + c.key + '"' +
+                    (currentState[c.key] !== false ? ' checked' : '') + '>' +
+                    '<span class="mui-switch-track"><span class="mui-switch-thumb"></span></span>' +
+                '</span>' +
+                '<span>' + c.label + '</span>';
+            var checkbox = label.querySelector('input');
+            checkbox.addEventListener('change', function () {
+                currentState[c.key] = checkbox.checked;
+                saveState(currentState);
+                applyColumnVisibility(currentState);
+            });
+            toggleList.appendChild(label);
+        });
+
+        applyColumnVisibility(currentState);
+
+        toggleBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var isOpen = dropdownMenu.classList.toggle('show');
+            toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            if (isOpen && searchInput) {
+                searchInput.focus();
+            }
+        });
+
+        document.addEventListener('click', function (e) {
+            if (dropdownWrapper && !dropdownWrapper.contains(e.target)) {
+                dropdownMenu.classList.remove('show');
+                toggleBtn.setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        if (searchInput) {
+            searchInput.addEventListener('input', function () {
+                var term = searchInput.value.trim().toLowerCase();
+                var items = toggleList.querySelectorAll('.columns-toggle-item');
+                items.forEach(function (item) {
+                    var text = item.getAttribute('data-col-label') || '';
+                    item.style.display = (!term || text.indexOf(term) !== -1) ? 'flex' : 'none';
+                });
+            });
+        }
+
+        if (hideAllBtn) {
+            hideAllBtn.addEventListener('click', function () {
+                columns.forEach(function (c) {
+                    currentState[c.key] = (c.key === 'app_no');
+                });
+                saveState(currentState);
+                applyColumnVisibility(currentState);
+            });
+        }
+
+        if (showAllBtn) {
+            showAllBtn.addEventListener('click', function () {
+                currentState = getAllVisibleState();
+                saveState(currentState);
+                applyColumnVisibility(currentState);
+            });
+        }
+
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function () {
+                currentState = getDefaultState();
+                saveState(currentState);
+                applyColumnVisibility(currentState);
+            });
+        }
+    })();
+
     updateUI();
 })();
 </script>
