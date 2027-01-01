@@ -13,6 +13,7 @@
     border-radius: 0.5rem;
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
     z-index: 1050;
+    pointer-events: auto;
     opacity: 0;
     visibility: hidden;
     transform: translateY(-4px);

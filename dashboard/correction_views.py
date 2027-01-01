@@ -151,6 +151,27 @@ def correction_dashboard(request):
     doc_filter = (request.GET.get('document_type') or '').strip()
     status_filter = (request.GET.get('status') or '').strip()
     q = (request.GET.get('q') or '').strip()
+    date_range = (request.GET.get('date_range') or '').strip()
+    date_from = (request.GET.get('date_from') or '').strip()
+    date_to = (request.GET.get('date_to') or '').strip()
+    assigned_to = (request.GET.get('assigned_to') or '').strip()
+    app_status = (request.GET.get('app_status') or '').strip()
+    state_id = (request.GET.get('state') or '').strip()
+    district_id = (request.GET.get('district') or '').strip()
+    program_id = (request.GET.get('program') or '').strip()
+    applying_qual = (request.GET.get('applying_qualification') or '').strip()
+    partner_id = (request.GET.get('training_partner') or '').strip()
+    category_id = (request.GET.get('category') or '').strip()
+    gender = (request.GET.get('gender') or '').strip()
+    occupation_id = (request.GET.get('occupation') or '').strip()
+    education_level = (request.GET.get('education_level') or '').strip()
+    stream = (request.GET.get('stream') or '').strip()
+    year_of_study = (request.GET.get('year_of_study') or '').strip()
+    year_of_passing = (request.GET.get('year_of_passing') or '').strip()
+    completion_status = (request.GET.get('completion_status') or '').strip()
+    mode_of_qualification = (request.GET.get('mode_of_qualification') or '').strip()
+    batch_code = (request.GET.get('batch_code') or '').strip()
+    sort_by = (request.GET.get('sort_by') or 'newest').strip()
 
     if role == 'admin' and inst_filter:
         qs = qs.filter(Q(institution_id=inst_filter) if inst_filter.isdigit() else Q(application__institution__icontains=inst_filter))
@@ -163,7 +184,90 @@ def correction_dashboard(request):
             Q(application__full_name__icontains=q)
             | Q(application__email__icontains=q)
             | Q(application__application_number__icontains=q)
+            | Q(application__mobile_number__icontains=q)
+            | Q(application__aadhaar_number__icontains=q)
         )
+
+    # Date range filtering in strict IST (Asia/Kolkata)
+    from zoneinfo import ZoneInfo
+    from datetime import datetime, time, timedelta
+    ist_tz = ZoneInfo('Asia/Kolkata')
+    now_ist = timezone.localtime(timezone.now(), ist_tz)
+    if date_from or date_to:
+        if date_from:
+            try:
+                d_from = datetime.strptime(date_from, '%Y-%m-%d').date()
+                qs = qs.filter(created_at__gte=timezone.make_aware(datetime.combine(d_from, time.min), ist_tz))
+            except ValueError:
+                pass
+        if date_to:
+            try:
+                d_to = datetime.strptime(date_to, '%Y-%m-%d').date()
+                qs = qs.filter(created_at__lte=timezone.make_aware(datetime.combine(d_to, time.max), ist_tz))
+            except ValueError:
+                pass
+    elif date_range == 'today':
+        qs = qs.filter(created_at__gte=timezone.make_aware(datetime.combine(now_ist.date(), time.min), ist_tz))
+    elif date_range == 'last24h':
+        qs = qs.filter(created_at__gte=timezone.now() - timedelta(hours=24))
+    elif date_range == 'last7':
+        qs = qs.filter(created_at__gte=timezone.now() - timedelta(days=7))
+    elif date_range == 'last30':
+        qs = qs.filter(created_at__gte=timezone.now() - timedelta(days=30))
+
+    if assigned_to == 'unassigned':
+        qs = qs.filter(application__assigned_to__isnull=True)
+    elif assigned_to == 'me':
+        qs = qs.filter(application__assigned_to=request.user)
+    elif assigned_to.isdigit():
+        qs = qs.filter(application__assigned_to_id=int(assigned_to))
+
+    if app_status == 'draft':
+        qs = qs.filter(application__status__code='INCOMPLETE')
+    elif app_status == 'submitted':
+        qs = qs.exclude(application__status__code='INCOMPLETE')
+
+    if state_id.isdigit():
+        qs = qs.filter(application__state_id=int(state_id))
+    if district_id.isdigit():
+        qs = qs.filter(application__district_id=int(district_id))
+    if program_id.isdigit():
+        qs = qs.filter(application__program_opting_id=int(program_id))
+    if applying_qual:
+        qs = qs.filter(application__applying_qualification__iexact=applying_qual)
+    if partner_id.isdigit():
+        qs = qs.filter(application__training_partner_id=int(partner_id))
+    if category_id.isdigit():
+        qs = qs.filter(application__community_id=int(category_id))
+    if gender:
+        qs = qs.filter(application__gender__iexact=gender)
+    if occupation_id.isdigit():
+        qs = qs.filter(application__occupation_id=int(occupation_id))
+    if education_level:
+        qs = qs.filter(application__education_level__iexact=education_level)
+    if stream:
+        qs = qs.filter(application__education_branch__iexact=stream)
+    if year_of_study.isdigit():
+        qs = qs.filter(application__year_of_study=int(year_of_study))
+    if year_of_passing.isdigit():
+        qs = qs.filter(application__year_of_passing=int(year_of_passing))
+    if completion_status:
+        qs = qs.filter(application__completion_status__iexact=completion_status)
+    if mode_of_qualification:
+        qs = qs.filter(application__mode_of_qualification__iexact=mode_of_qualification)
+    if batch_code:
+        qs = qs.filter(application__batch_code__iexact=batch_code)
+
+    if sort_by == 'oldest':
+        qs = qs.order_by('created_at')
+    elif sort_by == 'name_asc':
+        qs = qs.order_by('application__full_name', '-created_at')
+    elif sort_by == 'app_no_asc':
+        qs = qs.order_by('application__application_number', '-created_at')
+    elif sort_by == 'app_no_desc':
+        qs = qs.order_by('-application__application_number', '-created_at')
+    else:
+        qs = qs.order_by('-created_at')
 
     all_for_counts = qs
     summary = {
@@ -177,7 +281,49 @@ def correction_dashboard(request):
     paginator = Paginator(qs, 25)
     page_obj = paginator.get_page(request.GET.get('page'))
 
+    from urllib.parse import urlencode
+    from django.contrib.auth import get_user_model
+    from masterdata.models import (
+        State, District, Program, ApplyingQualification,
+        TrainingPartner, Community, Occupation,
+    )
+    from registrations.models import StudentApplication
+
     institutions = EducationalInstitution.objects.order_by(Lower('name')) if role == 'admin' else [inst]
+    staff_users = get_user_model().objects.filter(is_staff=True, is_active=True).order_by('first_name', 'username')
+    aq_qs = ApplyingQualification.objects.filter(is_active=True).order_by('display_order', 'name')
+    if program_id.isdigit():
+        aq_qs = aq_qs.filter(Q(program_id=int(program_id)) | Q(program__isnull=True))
+
+    filter_params = {
+        'institution': inst_filter,
+        'document_type': doc_filter,
+        'status': status_filter,
+        'q': q,
+        'date_range': date_range,
+        'date_from': date_from,
+        'date_to': date_to,
+        'assigned_to': assigned_to,
+        'app_status': app_status,
+        'state': state_id,
+        'district': district_id,
+        'program': program_id,
+        'applying_qualification': applying_qual,
+        'training_partner': partner_id,
+        'category': category_id,
+        'gender': gender,
+        'occupation': occupation_id,
+        'education_level': education_level,
+        'stream': stream,
+        'year_of_study': year_of_study,
+        'year_of_passing': year_of_passing,
+        'completion_status': completion_status,
+        'mode_of_qualification': mode_of_qualification,
+        'batch_code': batch_code,
+        'sort_by': sort_by,
+    }
+    query_string = urlencode({k: v for k, v in filter_params.items() if v})
+
     context = {
         'page_obj': page_obj,
         'summary': summary,
@@ -186,12 +332,23 @@ def correction_dashboard(request):
         'institutions': institutions,
         'doc_types': DOC_TYPE_LABELS,
         'status_choices': DocumentCorrectionRequest.STATUS_CHOICES,
-        'filters': {
-            'institution': inst_filter,
-            'document_type': doc_filter,
-            'status': status_filter,
-            'q': q,
-        },
+        'states': State.objects.filter(is_active=True).order_by('name'),
+        'districts': District.objects.filter(is_active=True).order_by('name'),
+        'programs': Program.objects.filter(is_active=True).order_by('display_order', 'name'),
+        'applying_qualifications': aq_qs,
+        'training_partners': TrainingPartner.objects.filter(is_active=True).order_by('display_order', 'name'),
+        'categories': Community.objects.filter(is_active=True).order_by('display_order', 'name'),
+        'genders': StudentApplication.GENDER_CHOICES,
+        'occupations': Occupation.objects.filter(is_active=True).order_by('display_order', 'name'),
+        'staff_users': staff_users,
+        'years': sorted(set(
+            StudentApplication.objects.exclude(year_of_passing__isnull=True).values_list('year_of_passing', flat=True).distinct()
+        ), reverse=True),
+        'batch_codes': sorted(set(
+            StudentApplication.objects.exclude(batch_code__isnull=True).exclude(batch_code='').values_list('batch_code', flat=True).distinct()
+        )),
+        'query_string': query_string,
+        'filters': filter_params,
     }
     return render(request, 'dashboard/corrections_dashboard.html', context)
 

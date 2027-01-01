@@ -130,7 +130,10 @@
         var showAllBtn = dropdownWrapper.querySelector('.col-show-all') || dropdownWrapper.querySelector('#showAllColsBtn');
         var resetBtn = dropdownWrapper.querySelector('.col-reset') || dropdownWrapper.querySelector('#resetColsBtn');
 
-        var STORAGE_KEY = 'csc_cols_' + window.location.pathname + '_' + tableIndex;
+        var pathname = window.location.pathname || '/';
+        var STORAGE_KEY = (pathname.indexOf('/dashboard/applications') === 0)
+            ? 'csc_cols_applications_table'
+            : ('csc_cols_' + pathname + '_' + tableIndex);
 
         function getDefaultState() {
             var state = {};

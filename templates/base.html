@@ -34,6 +34,7 @@
     <!-- Optional Custom CSS block -->
     
     <link rel="stylesheet" href="{% static 'dashboard/css/column-visibility.css' %}">
+    <link rel="stylesheet" href="{% static 'dashboard/css/filter-visibility.css' %}">
     {% block extra_css %}{% endblock %}
 </head>
 <body class="bg-body-tertiary">
@@ -117,6 +118,7 @@
         });
     </script>
     <script src="{% static 'dashboard/js/column-visibility.js' %}"></script>
+    <script src="{% static 'dashboard/js/filter-visibility.js' %}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

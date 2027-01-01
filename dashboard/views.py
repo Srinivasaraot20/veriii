@@ -1405,15 +1405,7 @@ def _advanced_search_filter(request, base):
                 qs = qs.filter(**{f'{field}__date__lte': timezone.datetime.strptime(to, '%Y-%m-%d').date()})
             except ValueError:
                 pass
-        assigned_to_filter = (request.GET.get('assigned_to') or '').strip()
-    if not request.user.is_superuser and 'assigned_to' not in request.GET:
-        assigned_to_filter = str(request.user.id)
-    if assigned_to_filter == 'unassigned':
-        qs = qs.filter(assigned_to__isnull=True)
-    elif assigned_to_filter.isdigit():
-        qs = qs.filter(assigned_to_id=int(assigned_to_filter))
-
-    return qs
+        return qs
 
     base = apply_date(base, reg_from, reg_to, 'submission_date')
     base = apply_date(base, sub_from, sub_to, 'submission_date')

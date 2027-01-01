@@ -73,6 +73,143 @@
                         {% endfor %}
                     </select>
                 </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Date Preset</label>
+                    <select name="date_range" class="form-select">
+                        <option value="">All Dates</option>
+                        <option value="today" {% if filters.date_range == 'today' %}selected{% endif %}>Today</option>
+                        <option value="last24h" {% if filters.date_range == 'last24h' %}selected{% endif %}>Last 24 Hours</option>
+                        <option value="last7" {% if filters.date_range == 'last7' %}selected{% endif %}>Last 7 Days</option>
+                        <option value="last30" {% if filters.date_range == 'last30' %}selected{% endif %}>Last 30 Days</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">From Date</label>
+                    <input type="date" name="date_from" class="form-control" value="{{ filters.date_from }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">To Date</label>
+                    <input type="date" name="date_to" class="form-control" value="{{ filters.date_to }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Assigned To</label>
+                    <select name="assigned_to" class="form-select">
+                        <option value="">All</option>
+                        <option value="unassigned" {% if filters.assigned_to == 'unassigned' %}selected{% endif %}>Unassigned</option>
+                        <option value="me" {% if filters.assigned_to == 'me' %}selected{% endif %}>Assigned to Me</option>
+                        {% for u in staff_users %}
+                        <option value="{{ u.id }}" {% if filters.assigned_to == u.id|stringformat:'s' %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Application Status</label>
+                    <select name="app_status" class="form-select">
+                        <option value="">All</option>
+                        <option value="submitted" {% if filters.app_status == 'submitted' %}selected{% endif %}>Submitted</option>
+                        <option value="draft" {% if filters.app_status == 'draft' %}selected{% endif %}>Draft</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">State</label>
+                    <select name="state" class="form-select">
+                        <option value="">All States</option>
+                        {% for s in states %}
+                        <option value="{{ s.id }}" {% if filters.state == s.id|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">District</label>
+                    <select name="district" class="form-select">
+                        <option value="">All Districts</option>
+                        {% for d in districts %}
+                        <option value="{{ d.id }}" {% if filters.district == d.id|stringformat:'s' %}selected{% endif %}>{{ d.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Program</label>
+                    <select name="program" class="form-select">
+                        <option value="">All Programs</option>
+                        {% for p in programs %}
+                        <option value="{{ p.id }}" {% if filters.program == p.id|stringformat:'s' %}selected{% endif %}>{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Applying Qualification</label>
+                    <select name="applying_qualification" class="form-select">
+                        <option value="">All Qualifications</option>
+                        {% for aq in applying_qualifications %}
+                        <option value="{{ aq.name }}" {% if filters.applying_qualification == aq.name %}selected{% endif %}>{{ aq.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Training Partner / ATC</label>
+                    <select name="training_partner" class="form-select">
+                        <option value="">All Partners</option>
+                        {% for tp in training_partners %}
+                        <option value="{{ tp.id }}" {% if filters.training_partner == tp.id|stringformat:'s' %}selected{% endif %}>{{ tp.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Category</label>
+                    <select name="category" class="form-select">
+                        <option value="">All Categories</option>
+                        {% for c in categories %}
+                        <option value="{{ c.id }}" {% if filters.category == c.id|stringformat:'s' %}selected{% endif %}>{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Gender</label>
+                    <select name="gender" class="form-select">
+                        <option value="">All</option>
+                        {% for val, lbl in genders %}
+                        <option value="{{ val }}" {% if filters.gender == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Occupation</label>
+                    <select name="occupation" class="form-select">
+                        <option value="">All Occupations</option>
+                        {% for o in occupations %}
+                        <option value="{{ o.id }}" {% if filters.occupation == o.id|stringformat:'s' %}selected{% endif %}>{{ o.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Year of Passing</label>
+                    <select name="year_of_passing" class="form-select">
+                        <option value="">All Years</option>
+                        {% for y in years %}
+                        <option value="{{ y }}" {% if filters.year_of_passing == y|stringformat:'s' %}selected{% endif %}>{{ y }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Batch Code</label>
+                    <select name="batch_code" class="form-select">
+                        <option value="">All Batches</option>
+                        {% for bc in batch_codes %}
+                        <option value="{{ bc }}" {% if filters.batch_code == bc %}selected{% endif %}>{{ bc }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small">Sort By</label>
+                    <select name="sort_by" class="form-select">
+                        <option value="newest" {% if filters.sort_by == 'newest' %}selected{% endif %}>Newest First</option>
+                        <option value="oldest" {% if filters.sort_by == 'oldest' %}selected{% endif %}>Oldest First</option>
+                        <option value="name_asc" {% if filters.sort_by == 'name_asc' %}selected{% endif %}>Student Name (A-Z)</option>
+                        <option value="app_no_asc" {% if filters.sort_by == 'app_no_asc' %}selected{% endif %}>App No (Asc)</option>
+                        <option value="app_no_desc" {% if filters.sort_by == 'app_no_desc' %}selected{% endif %}>App No (Desc)</option>
+                    </select>
+                </div>
                 <div class="col-md-2 d-flex gap-2">
                     <button type="submit" class="btn btn-primary w-100">Filter</button>
                     <a href="{% url 'correction_dashboard' %}" class="btn btn-outline-secondary">Reset</a>

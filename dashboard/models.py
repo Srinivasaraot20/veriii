@@ -484,3 +484,24 @@ class FormConfigurationVersion(models.Model):
 
     def __str__(self):
         return f"Version {self.version} - {self.created_at}"
+
+
+class FilterVisibilityConfig(models.Model):
+    """Per-user, per-page filter visibility configuration for Admin Dashboard."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='filter_visibility_configs',
+    )
+    page_key = models.CharField(max_length=255, db_index=True)
+    visible_filters = models.JSONField(default=dict, blank=True)
+    custom_filters = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('user', 'page_key')
+        ordering = ['page_key']
+
+    def __str__(self):
+        return f"{self.user} - {self.page_key}"

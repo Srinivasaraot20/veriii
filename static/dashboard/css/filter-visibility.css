@@ -1,0 +1,113 @@
+/* Global Filter Visibility (FILTERS) Dropdown & Material UI Pill Toggle */
+.filters-dropdown-wrapper {
+    position: relative;
+    display: inline-block;
+}
+.filters-dropdown-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    width: 290px;
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 0.5rem;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+    z-index: 1050;
+    pointer-events: auto;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-4px);
+    transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+}
+.filters-dropdown-menu.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+.filters-toggle-list {
+    max-height: 320px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+.filters-toggle-list::-webkit-scrollbar {
+    width: 6px;
+}
+.filters-toggle-list::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 999px;
+}
+.filters-toggle-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+    border-radius: 0.25rem;
+    user-select: none;
+    color: #1f2937;
+}
+.filters-toggle-item:hover {
+    background-color: #f3f4f6;
+}
+.filters-toggle-left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    flex: 1;
+}
+.filters-toggle-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Material UI Pill Toggle Switch (isolated for FILTERS) */
+.fv-switch {
+    position: relative;
+    display: inline-block;
+    width: 34px;
+    height: 14px;
+    flex-shrink: 0;
+}
+.fv-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+    margin: 0;
+}
+.fv-switch-track {
+    display: inline-block;
+    width: 34px;
+    height: 14px;
+    border-radius: 999px;
+    background-color: #cbd5e1;
+    position: relative;
+    transition: background-color 180ms ease;
+}
+.fv-switch-thumb {
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    position: absolute;
+    top: -3px;
+    left: 0;
+    transform: translateX(-2px);
+    transition: transform 180ms ease, background-color 180ms ease;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.fv-switch input:checked + .fv-switch-track {
+    background-color: rgba(37, 99, 235, 0.45);
+}
+.fv-switch input:checked + .fv-switch-track .fv-switch-thumb {
+    background-color: #2563eb;
+    transform: translateX(16px);
+}

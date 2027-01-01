@@ -2,7 +2,7 @@ from django.urls import path
 from . import views
 from . import form_builder_views
 from . import email_settings_views
-from . import verify_details_views
+from . import verify_details_views, filter_visibility_views
 from . import institution_views
 from . import correction_views
 
@@ -103,4 +103,8 @@ urlpatterns = [
     path('applications/bulk-download-documents/', views.bulk_download_documents, name='bulk_download_documents'),
     path('applications/bulk-correction/', views.bulk_correction, name='bulk_correction'),
     path('applications/bulk-verify/', views.bulk_verify, name='bulk_verify'),
+
+    # Filter Visibility Configuration API
+    path('api/filter-visibility/', filter_visibility_views.get_filter_visibility, name='get_filter_visibility'),
+    path('api/filter-visibility/save/', filter_visibility_views.save_filter_visibility, name='save_filter_visibility'),
 ]
